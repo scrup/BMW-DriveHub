@@ -23,7 +23,7 @@ const app = express();
 app.disable('x-powered-by');
 app.use(cors({
   origin: config.frontendOrigin,
-  methods: ['GET', 'POST', 'PUT', 'OPTIONS'],
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Authorization', 'Content-Type'],
 }));
 

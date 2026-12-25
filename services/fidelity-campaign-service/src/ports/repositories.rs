@@ -17,6 +17,7 @@ pub trait CampaignRepository: Send + Sync {
         id: Uuid,
         input: CampaignInput,
     ) -> Result<Option<Campaign>, anyhow::Error>;
+    async fn delete(&self, id: Uuid) -> Result<bool, anyhow::Error>;
 }
 
 #[async_trait]

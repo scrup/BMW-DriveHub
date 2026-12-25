@@ -122,4 +122,11 @@ impl CampaignRepository for PgCampaignRepository {
             target_segment: row.target_segment,
         }))
     }
+
+    async fn delete(&self, id: Uuid) -> Result<bool, anyhow::Error> {
+        let result = sqlx::query!("DELETE FROM campagne WHERE id = $1", id)
+            .execute(&self.pool)
+            .await?;
+        Ok(result.rows_affected() > 0)
+    }
 }

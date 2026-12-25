@@ -39,7 +39,7 @@ pub fn build_router(pool: PgPool) -> Router {
         )
         .route(
             "/api/campaigns/{id}",
-            axum::routing::put(campaigns::update_campaign),
+            axum::routing::put(campaigns::update_campaign).delete(campaigns::delete_campaign),
         )
         .with_state(state)
         .layer(TraceLayer::new_for_http())

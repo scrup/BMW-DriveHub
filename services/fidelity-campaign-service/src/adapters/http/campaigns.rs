@@ -24,6 +24,19 @@ fn campaign_error_response(error: anyhow::Error, action: &str) -> Response {
             .into_response();
     }
 
+    let referenced_campaign = error.chain().any(|cause| {
+        cause
+            .downcast_ref::<sqlx::Error>()
+            .is_some_and(|error| matches!(error, sqlx::Error::Database(db) if db.code().as_deref() == Some("23503")))
+    });
+    if referenced_campaign {
+        return (
+            StatusCode::CONFLICT,
+            Json(json!({"message": "This campaign cannot be deleted while linked offers have redemption records"})),
+        )
+            .into_response();
+    }
+
     tracing::error!("campaign {action} failed: {error:?}");
     (
         StatusCode::INTERNAL_SERVER_ERROR,
@@ -136,5 +149,25 @@ pub async fn update_campaign(
         )
             .into_response(),
         Err(error) => campaign_error_response(error, "update"),
+    }
+}
+
+pub async fn delete_campaign(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+    headers: HeaderMap,
+) -> Response {
+    if let Err(status) = authorize_admin(&headers) {
+        return status.into_response();
+    }
+
+    match state.campaigns.delete(id).await {
+        Ok(true) => StatusCode::NO_CONTENT.into_response(),
+        Ok(false) => (
+            StatusCode::NOT_FOUND,
+            Json(json!({"message": "Campaign not found"})),
+        )
+            .into_response(),
+        Err(error) => campaign_error_response(error, "delete"),
     }
 }

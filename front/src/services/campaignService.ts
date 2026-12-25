@@ -60,4 +60,12 @@ export const campaignService = {
     const response = await httpClient.put<Campaign>(API_ENDPOINTS.CAMPAIGNS.BY_ID(encodeURIComponent(id)), payload);
     return response.data;
   },
+
+  async delete(id: string): Promise<void> {
+    if (isPreviewModeEnabled()) {
+      writePreviewCampaigns(readPreviewCampaigns().filter(item => item.id !== id));
+      return;
+    }
+    await httpClient.delete(API_ENDPOINTS.CAMPAIGNS.BY_ID(encodeURIComponent(id)));
+  },
 };

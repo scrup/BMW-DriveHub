@@ -16,3 +16,11 @@ export function useSaveCampaign() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: CAMPAIGN_QUERY_KEY }),
   });
 }
+
+export function useDeleteCampaign() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => campaignService.delete(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: CAMPAIGN_QUERY_KEY }),
+  });
+}

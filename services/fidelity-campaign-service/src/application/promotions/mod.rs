@@ -26,4 +26,8 @@ impl CampaignService {
     ) -> Result<Option<Campaign>, anyhow::Error> {
         self.campaigns.update(id, input).await
     }
+
+    pub async fn delete(&self, id: Uuid) -> Result<bool, anyhow::Error> {
+        self.campaigns.delete(id).await
+    }
 }
