@@ -1,0 +1,94 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { userService } from '@/src/services/userService';
+import type { UserRole } from '@/src/types/auth';
+import type {
+  UserFilterParams,
+  UserProfilePayload,
+  VirtualGaragePayload,
+} from '@/src/types/user';
+
+export const USER_QUERY_KEYS = {
+  all: ['users'] as const,
+  list: (params: UserFilterParams) => ['users', 'list', params] as const,
+  profile: (userId: string) => ['users', 'profile', userId] as const,
+};
+
+export function useUsers(params: UserFilterParams = {}) {
+  return useQuery({
+    queryKey: USER_QUERY_KEYS.list(params),
+    queryFn: () => userService.list(params),
+  });
+}
+
+export function useUserProfile(userId: string | undefined) {
+  return useQuery({
+    queryKey: USER_QUERY_KEYS.profile(userId ?? ''),
+    queryFn: () => userService.getProfile(userId ?? ''),
+    enabled: Boolean(userId),
+  });
+}
+
+export function useUpdateUserProfile() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      userId,
+      payload,
+    }: {
+      userId: string;
+      payload: UserProfilePayload;
+    }) => userService.updateProfile(userId, payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: USER_QUERY_KEYS.all });
+    },
+  });
+}
+
+export function useAddToVirtualGarage() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      userId,
+      payload,
+    }: {
+      userId: string;
+      payload: VirtualGaragePayload;
+    }) => userService.addToGarage(userId, payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: USER_QUERY_KEYS.all });
+    },
+  });
+}
+
+export function useRemoveFromVirtualGarage() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ userId, itemId }: { userId: string; itemId: string }) =>
+      userService.removeFromGarage(userId, itemId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: USER_QUERY_KEYS.all });
+    },
+  });
+}
+
+export function useUpdateUserRole() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ userId, role }: { userId: string; role: UserRole }) =>
+      userService.updateRole(userId, role),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: USER_QUERY_KEYS.all });
+    },
+  });
+}
+
+export function useToggleUserStatus() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ userId, active }: { userId: string; active: boolean }) =>
+      userService.toggleStatus(userId, active),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: USER_QUERY_KEYS.all });
+    },
+  });
+}

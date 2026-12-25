@@ -1,0 +1,6 @@
+{
+  "name": "BMW Vehicle Management Platform",
+  "description": "Enterprise BMW customer showroom, reservation portal, and microservices fleet administration platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

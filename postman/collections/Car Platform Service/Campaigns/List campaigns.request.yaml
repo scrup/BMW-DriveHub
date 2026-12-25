@@ -1,0 +1,9 @@
+$kind: http-request
+method: GET
+url: '{{base_url}}/api/campaigns'
+order: 1000
+headers:
+  - key: x-authenticated-role
+    value: ADMIN
+  - key: x-internal-auth-secret
+    value: '{{auth_proxy_secret}}'

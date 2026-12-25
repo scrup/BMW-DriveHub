@@ -1,0 +1,54 @@
+{
+  "realm": "car-platform",
+  "enabled": true,
+  "displayName": "Car Platform",
+  "registrationAllowed": true,
+  "verifyEmail": false,
+  "defaultRoles": ["CUSTOMER"],
+  "roles": {
+    "realm": [
+      { "name": "ADMIN", "description": "Back office administrator" },
+      { "name": "CUSTOMER", "description": "Customer account" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "car-platform-spa",
+      "name": "Car Platform Frontend",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["http://localhost:3000/*"],
+      "webOrigins": ["http://localhost:3000"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "protocolMappers": [
+        {
+          "name": "gateway audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "car-platform-gateway",
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "car-platform-gateway",
+      "name": "Car Platform API Gateway",
+      "enabled": true,
+      "publicClient": false,
+      "bearerOnly": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false
+    }
+  ]
+}
