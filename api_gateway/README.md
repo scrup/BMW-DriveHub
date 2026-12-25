@@ -1,11 +1,11 @@
 # API Gateway
 
-The gateway validates Keycloak access tokens, applies route authorization, removes browser-provided identity headers, adds trusted headers, and proxies the campaign and coupon APIs to `rust_micro`.
+The gateway validates Keycloak access tokens, applies route authorization, removes browser-provided identity headers, adds trusted headers, and proxies the campaign and coupon APIs to `services/fidelity-campaign-service`.
 
 ## Local setup
 
 1. Copy `.env.example` to `.env`.
-2. Set `AUTH_PROXY_SECRET` to a random private value and set the exact same value in `rust_micro/.env`.
+2. Set `AUTH_PROXY_SECRET` to a random private value and set the exact same value in `services/fidelity-campaign-service/.env`.
 3. Run `npm install` once, then `npm run dev`.
 4. Start Rust on `127.0.0.1:3006` and Keycloak from `infra/keycloak`.
 

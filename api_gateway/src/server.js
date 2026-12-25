@@ -15,7 +15,7 @@ const config = {
 };
 
 if (!config.proxySecret) {
-  throw new Error('AUTH_PROXY_SECRET is required. Configure the same value in rust_micro/.env.');
+  throw new Error('AUTH_PROXY_SECRET is required. Configure the same value in services/fidelity-campaign-service/.env.');
 }
 
 const jwks = createRemoteJWKSet(new URL(config.jwksUrl));
