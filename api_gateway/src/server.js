@@ -11,6 +11,8 @@ const config = {
   jwksUrl: process.env.KEYCLOAK_JWKS_URL ?? 'http://localhost:8081/realms/car-platform/protocol/openid-connect/certs',
   audience: process.env.KEYCLOAK_AUDIENCE ?? 'car-platform-gateway',
   rustServiceUrl: process.env.RUST_SERVICE_URL ?? 'http://127.0.0.1:3006',
+  userManagementServiceUrl:
+    process.env.USER_MANAGEMENT_SERVICE_URL ?? 'http://127.0.0.1:8082',
   proxySecret: process.env.AUTH_PROXY_SECRET,
 };
 
@@ -71,23 +73,37 @@ function addTrustedHeaders(proxyReq, req) {
   proxyReq.setHeader('x-internal-auth-secret', config.proxySecret);
 }
 
-const proxy = createProxyMiddleware({
-  target: config.rustServiceUrl,
-  changeOrigin: true,
-  // Express removes the mounted prefix from req.url; restore the original Rust API path.
-  pathRewrite: (_path, req) => req.originalUrl,
-  on: {
-    proxyReq: addTrustedHeaders,
+function createServiceProxy(target, unavailableMessage, forwardTrustedHeaders = true) {
+  const proxyEvents = {
     error: (_error, _req, res) => {
       if (!res.headersSent) res.writeHead(502, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ message: 'Rust service is unavailable' }));
+      res.end(JSON.stringify({ message: unavailableMessage }));
     },
-  },
-});
+  };
+  if (forwardTrustedHeaders) {
+    proxyEvents.proxyReq = addTrustedHeaders;
+  }
 
-app.use('/api/campaigns', requireIdentity, requireAdmin, proxy);
-app.post('/api/users/:clientId/onboarding', requireIdentity, proxy);
-app.use('/api/users/:clientId/coupons', requireIdentity, proxy);
+  return createProxyMiddleware({
+    target,
+    changeOrigin: true,
+    // Express removes the mounted prefix from req.url; restore the original API path.
+    pathRewrite: (_path, req) => req.originalUrl,
+    on: proxyEvents,
+  });
+}
+
+const rustServiceProxy = createServiceProxy(config.rustServiceUrl, 'Rust service is unavailable');
+const userManagementProxy = createServiceProxy(
+  config.userManagementServiceUrl,
+  'User Management service is unavailable',
+  false
+);
+
+app.use('/api/campaigns', requireIdentity, requireAdmin, rustServiceProxy);
+app.get('/api/admin/users', requireIdentity, requireAdmin, userManagementProxy);
+app.post('/api/users/:clientId/onboarding', requireIdentity, rustServiceProxy);
+app.use('/api/users/:clientId/coupons', requireIdentity, rustServiceProxy);
 
 app.use((_req, res) => res.status(404).json({ message: 'Gateway route not found' }));
 

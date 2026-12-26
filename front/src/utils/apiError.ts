@@ -20,12 +20,14 @@ export function extractApiErrorMessage(error: unknown): string {
     return error.message;
   }
   if (axios.isAxiosError(error)) {
+    const responseBody = error.response?.data;
     const serverMessage =
-      typeof error.response?.data === 'object' &&
-      error.response?.data !== null &&
-      'message' in error.response.data &&
-      typeof error.response.data.message === 'string'
-        ? error.response.data.message
+      typeof responseBody === 'object' && responseBody !== null
+        ? ('message' in responseBody && typeof responseBody.message === 'string'
+            ? responseBody.message
+            : 'detail' in responseBody && typeof responseBody.detail === 'string'
+              ? responseBody.detail
+              : null)
         : null;
     if (serverMessage) return serverMessage;
     if (error.message) return error.message;

@@ -4,5 +4,6 @@ KEYCLOAK_ISSUER=http://localhost:8081/realms/car-platform
 KEYCLOAK_JWKS_URL=http://localhost:8081/realms/car-platform/protocol/openid-connect/certs
 KEYCLOAK_AUDIENCE=car-platform-gateway
 RUST_SERVICE_URL=http://127.0.0.1:3006
+USER_MANAGEMENT_SERVICE_URL=http://127.0.0.1:8082
 # Generate a private value with: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 AUTH_PROXY_SECRET=replace-with-a-random-64-character-hex-value

@@ -72,3 +72,20 @@ export interface UserFilterParams {
   page?: number;
   pageSize?: number;
 }
+
+export interface KeycloakUser {
+  id: string;
+  username: string;
+  firstName?: string;
+  lastName?: string;
+  email?: string;
+  enabled: boolean;
+  emailVerified?: boolean;
+  createdTimestamp?: number;
+}
+
+export interface KeycloakUserFilterParams {
+  search?: string;
+  first?: number;
+  max?: number;
+}

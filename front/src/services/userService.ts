@@ -6,12 +6,22 @@ import type { PaginatedResponse } from '@/src/types/api';
 import type { UserRole } from '@/src/types/auth';
 import type {
   UserFilterParams,
+  KeycloakUser,
+  KeycloakUserFilterParams,
   UserProfile,
   UserProfilePayload,
   VirtualGaragePayload,
 } from '@/src/types/user';
 
 export const userService = {
+  async listKeycloakUsers(params: KeycloakUserFilterParams = {}): Promise<KeycloakUser[]> {
+    const response = await httpClient.get<KeycloakUser[]>(
+      API_ENDPOINTS.KEYCLOAK_ADMIN.USERS,
+      { params }
+    );
+    return response.data;
+  },
+
   async list(params: UserFilterParams = {}): Promise<PaginatedResponse<UserProfile>> {
     if (isPreviewModeEnabled()) {
       return previewGateway.listUsers(params);

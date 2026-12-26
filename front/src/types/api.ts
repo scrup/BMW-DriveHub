@@ -15,5 +15,6 @@ export interface ApiErrorPayload {
   status: number;
   code: string;
   message: string;
+  detail?: string;
   details?: Record<string, string[]>;
 }

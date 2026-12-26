@@ -3,6 +3,7 @@ import { userService } from '@/src/services/userService';
 import type { UserRole } from '@/src/types/auth';
 import type {
   UserFilterParams,
+  KeycloakUserFilterParams,
   UserProfilePayload,
   VirtualGaragePayload,
 } from '@/src/types/user';
@@ -10,6 +11,7 @@ import type {
 export const USER_QUERY_KEYS = {
   all: ['users'] as const,
   list: (params: UserFilterParams) => ['users', 'list', params] as const,
+  keycloakList: (params: KeycloakUserFilterParams) => ['users', 'keycloak', params] as const,
   profile: (userId: string) => ['users', 'profile', userId] as const,
 };
 
@@ -17,6 +19,13 @@ export function useUsers(params: UserFilterParams = {}) {
   return useQuery({
     queryKey: USER_QUERY_KEYS.list(params),
     queryFn: () => userService.list(params),
+  });
+}
+
+export function useKeycloakUsers(params: KeycloakUserFilterParams = {}) {
+  return useQuery({
+    queryKey: USER_QUERY_KEYS.keycloakList(params),
+    queryFn: () => userService.listKeycloakUsers(params),
   });
 }
 

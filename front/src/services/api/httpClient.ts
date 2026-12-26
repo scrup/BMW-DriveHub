@@ -53,6 +53,7 @@ httpClient.interceptors.response.use(
       code: error.response?.data?.code ?? 'GATEWAY_ERROR',
       message:
         error.response?.data?.message ??
+        error.response?.data?.detail ??
         error.message ??
         'Unable to reach the API Gateway.',
       details: error.response?.data?.details,

@@ -1,19 +1,20 @@
 # API Gateway
 
-The gateway validates Keycloak access tokens, applies route authorization, removes browser-provided identity headers, adds trusted headers, and proxies the campaign and coupon APIs to `services/fidelity-campaign-service`.
+The gateway validates Keycloak access tokens, applies route authorization, removes browser-provided identity headers, adds trusted headers, and proxies the campaign and coupon APIs to `services/fidelity-campaign-service`. The admin user-directory route is forwarded to `services/user-management-service`, which independently validates the caller token before using its Keycloak service account.
 
 ## Local setup
 
 1. Copy `.env.example` to `.env`.
 2. Set `AUTH_PROXY_SECRET` to a random private value and set the exact same value in `services/fidelity-campaign-service/.env`.
 3. Run `npm install` once, then `npm run dev`.
-4. Start Rust on `127.0.0.1:3006` and Keycloak from `infra/keycloak`.
+4. Start Rust on `127.0.0.1:3006`, User Management on `127.0.0.1:8082`, and Keycloak from `infra/keycloak`.
 
-For first-time local setup, run Keycloak first so its realm is imported, then start the gateway and Rust service. Create a Keycloak user and assign a realm role from the Keycloak admin console. In `front/.env`, set `VITE_USE_PREVIEW_DATA=false` and set the Keycloak values from `front/.env.example`.
+For first-time local setup, run Keycloak first so its realm is imported, then start the gateway, Rust service, and User Management service. Create a Keycloak user and assign a realm role from the Keycloak admin console. In `front/.env`, set `VITE_USE_PREVIEW_DATA=false` and set the Keycloak values from `front/.env.example`.
 
 Routes:
 
 - `GET/POST /api/campaigns` and `PUT /api/campaigns/:id`: valid Keycloak token with realm role `ADMIN`.
+- `GET /api/admin/users`: valid Keycloak token with realm role `ADMIN`; proxied to User Management.
 - `GET/POST /api/users/:clientId/coupons`: valid Keycloak token; Rust also checks that the asserted user subject matches `clientId`.
 - `GET /health`: gateway health check.
 

@@ -25,6 +25,9 @@ export const API_ENDPOINTS = {
     ROLE: (userId: string) => `/api/v1/users/${userId}/role`,
     STATUS: (userId: string) => `/api/v1/users/${userId}/status`,
   },
+  KEYCLOAK_ADMIN: {
+    USERS: '/api/admin/users',
+  },
   VEHICLE_SERVICE: {
     BASE: '/api/v1/vehicles',
     BY_ID: (id: string) => `/api/v1/vehicles/${id}`,

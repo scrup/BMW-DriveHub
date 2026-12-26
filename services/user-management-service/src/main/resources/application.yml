@@ -1,0 +1,16 @@
+spring:
+  config:
+    import: optional:file:.env[.properties]
+
+server:
+  port: ${PORT:8082}
+
+keycloak:
+  issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8081/realms/car-platform}
+  jwks-uri: ${KEYCLOAK_JWKS_URI:http://localhost:8081/realms/car-platform/protocol/openid-connect/certs}
+  audience: ${KEYCLOAK_AUDIENCE:car-platform-gateway}
+  admin:
+    base-url: ${KEYCLOAK_BASE_URL:http://localhost:8081}
+    realm: ${KEYCLOAK_ADMIN_REALM:car-platform}
+    client-id: ${KEYCLOAK_ADMIN_CLIENT_ID:car-platform-user-management}
+    client-secret: ${KEYCLOAK_ADMIN_CLIENT_SECRET}

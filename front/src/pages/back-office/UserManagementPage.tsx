@@ -18,6 +18,7 @@ import {
 } from '@/src/components/molecules/DataState';
 import { Pagination } from '@/src/components/molecules/Pagination';
 import { SearchBar } from '@/src/components/molecules/SearchBar';
+import { KeycloakUserDirectory } from '@/src/pages/back-office/KeycloakUserDirectory';
 import {
   useToggleUserStatus,
   useUpdateUserRole,
@@ -33,6 +34,7 @@ export function UserManagementPage() {
   const [roleFilter, setRoleFilter] = useState<UserRole | 'ALL'>('ALL');
   const [page, setPage] = useState(1);
   const [selectedUser, setSelectedUser] = useState<UserProfile | null>(null);
+  const [showKeycloakDirectory, setShowKeycloakDirectory] = useState(false);
 
   const { data, isLoading, isError, error, refetch } = useUsers({
     search: search.trim() || undefined,
@@ -71,6 +73,18 @@ export function UserManagementPage() {
         <p className="text-xs text-muted-foreground">
           Inspect user preferences, virtual garage entries, role assignments, and account status.
         </p>
+      </div>
+
+      <div className="space-y-4">
+        <Button
+          type="button"
+          variant="outline"
+          aria-expanded={showKeycloakDirectory}
+          onClick={() => setShowKeycloakDirectory((isOpen) => !isOpen)}
+        >
+          {showKeycloakDirectory ? 'Hide Keycloak accounts' : 'View Keycloak accounts'}
+        </Button>
+        {showKeycloakDirectory ? <KeycloakUserDirectory /> : null}
       </div>
 
       <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card p-4">
