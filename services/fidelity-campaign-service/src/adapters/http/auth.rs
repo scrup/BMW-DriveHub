@@ -72,6 +72,10 @@ pub fn authorize_admin(headers: &HeaderMap) -> Result<(), StatusCode> {
     Ok(())
 }
 
+pub fn authorize_authenticated(headers: &HeaderMap) -> Result<(), StatusCode> {
+    authorize_gateway(headers)
+}
+
 fn authorize_gateway(headers: &HeaderMap) -> Result<(), StatusCode> {
     let expected_secret =
         std::env::var(SHARED_SECRET_ENV).map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;

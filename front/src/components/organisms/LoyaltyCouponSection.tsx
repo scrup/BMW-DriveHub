@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
-import { Award, Copy, Sparkles, Ticket } from 'lucide-react';
+import { Award, Copy, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/src/components/atoms/Badge';
 import { COUPON_CATALOG } from '@/src/data/preview/couponCatalog';
 import { useLoyaltyAccount, useLoyaltyCoupons, useRedeemCoupon } from '@/src/hooks/useLoyaltyCoupons';
-import type { LoyaltyCoupon, LoyaltyTierCode } from '@/src/types/loyalty';
+import { useLoyaltyOffers, useLoyaltyTiers } from '@/src/hooks/useLoyaltyManagement';
+import type { LoyaltyCoupon, LoyaltyOffer, LoyaltyTierCode } from '@/src/types/loyalty';
 import { extractApiErrorMessage } from '@/src/utils/apiError';
 import { formatDate } from '@/src/utils/formatters';
 
@@ -18,11 +19,14 @@ const TIER_LABELS: Record<LoyaltyTierCode, string> = {
   BRONZE: 'Bronze', ARGENT: 'Silver', OR: 'Gold', PLATINE: 'Platinum',
 };
 
-const TIERS: { code: LoyaltyTierCode; label: string; min: number; max: number | null; multiplier: string; color: string }[] = [
-  { code: 'BRONZE', label: 'Bronze', min: 0, max: 499, multiplier: '×1.0', color: '#CD7F32' },
-  { code: 'ARGENT', label: 'Silver', min: 500, max: 1499, multiplier: '×1.25', color: '#C5D0DF' },
-  { code: 'OR', label: 'Gold', min: 1500, max: 2999, multiplier: '×1.5', color: '#E5B84B' },
-  { code: 'PLATINE', label: 'Platinum', min: 3000, max: null, multiplier: '×1.75', color: '#83C9F4' },
+const TIER_COLORS: Record<LoyaltyTierCode, string> = {
+  BRONZE: '#CD7F32', ARGENT: '#C5D0DF', OR: '#E5B84B', PLATINE: '#83C9F4',
+};
+const PREVIEW_TIERS = [
+  { tier: 'BRONZE' as const, minPoints: 0, multiplier: 1, order: 1 },
+  { tier: 'ARGENT' as const, minPoints: 500, multiplier: 1.25, order: 2 },
+  { tier: 'OR' as const, minPoints: 1500, multiplier: 1.5, order: 3 },
+  { tier: 'PLATINE' as const, minPoints: 4000, multiplier: 2, order: 4 },
 ];
 
 const formatTnd = (value: number) => `${new Intl.NumberFormat('fr-TN', { maximumFractionDigits: 3 }).format(value)} TND`;
@@ -42,19 +46,32 @@ export function LoyaltyCard({
   const lifetimePoints = account?.lifetimePoints ?? 0;
   const tier = account?.tier ?? 'BRONZE';
   const tierLabel = TIER_LABELS[tier];
-  const progressTier = [...TIERS].reverse().find((item) => lifetimePoints >= item.min) ?? TIERS[0];
-  const nextTier = TIERS.find((item) => item.min > lifetimePoints);
-  const pointsToNextTier = nextTier ? nextTier.min - lifetimePoints : 0;
+  const tiersQuery = useLoyaltyTiers(!preview);
+  const tiers = tiersQuery.data ?? (preview ? PREVIEW_TIERS : []);
+  const tierCards = tiers.map((item, index) => ({
+    ...item,
+    label: TIER_LABELS[item.tier],
+    color: TIER_COLORS[item.tier],
+    nextMin: tiers[index + 1]?.minPoints ?? null,
+  }));
+  const progressTier = [...tierCards].reverse().find((item) => lifetimePoints >= item.minPoints);
+  const nextTier = tierCards.find((item) => item.minPoints > lifetimePoints);
+  const pointsToNextTier = nextTier ? nextTier.minPoints - lifetimePoints : 0;
   const tierProgress = nextTier
-    ? Math.min(100, ((lifetimePoints - progressTier.min) / (nextTier.min - progressTier.min)) * 100)
+    ? Math.min(100, ((lifetimePoints - (progressTier?.minPoints ?? 0)) / (nextTier.minPoints - (progressTier?.minPoints ?? 0))) * 100)
     : 100;
 
+  const offersQuery = useLoyaltyOffers(false, !preview);
+  const offers: LoyaltyOffer[] = preview
+    ? COUPON_CATALOG.map((offer) => ({ id: offer.id, name: offer.label, description: offer.description, valueTnd: offer.valueTnd, pointsCost: offer.pointsCost, status: 'ACTIVE' as const }))
+    : offersQuery.data ?? [];
+  const activeOffers = offers.filter((offer) => offer.status === 'ACTIVE');
   const { data: coupons = [], isLoading, isError, error, refetch } = useLoyaltyCoupons(userId);
   const redeemCoupon = useRedeemCoupon();
 
   const selectedOffer = useMemo(
-    () => COUPON_CATALOG.find((o) => o.id === selectedOfferId) ?? null,
-    [selectedOfferId],
+    () => activeOffers.find((offer) => offer.id === selectedOfferId) ?? null,
+    [activeOffers, selectedOfferId],
   );
   const canRedeemSelected = selectedOffer ? availablePoints >= selectedOffer.pointsCost : false;
 
@@ -131,6 +148,10 @@ export function LoyaltyCard({
             <span className="text-muted-foreground">{extractApiErrorMessage(accountQuery.error)}</span>
             <button type="button" onClick={() => void accountQuery.refetch()} className="font-medium text-[#1C69D4] hover:underline">Retry</button>
           </div>
+        ) : !preview && view === 'overview' && tiersQuery.isLoading ? (
+          <div className="h-36 animate-pulse rounded-lg border border-border bg-background/50" aria-label="Loading loyalty tiers" />
+        ) : !preview && view === 'overview' && tiersQuery.isError ? (
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-background/50 p-3 text-xs"><span className="text-muted-foreground">{extractApiErrorMessage(tiersQuery.error)}</span><button type="button" onClick={() => void tiersQuery.refetch()} className="font-medium text-[#1C69D4] hover:underline">Retry</button></div>
         ) : view === 'overview' && (
           <>
             {/* KPI + progress — unchanged from your Fidelity Points card */}
@@ -165,15 +186,15 @@ export function LoyaltyCard({
               <div className="flex flex-col justify-center gap-4 rounded-xl border border-border bg-background/50 p-4 sm:p-5 lg:col-span-7 lg:ml-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">
-                    <span className="h-3 w-3 rounded-full ring-4 ring-white/5" style={{ backgroundColor: TIERS.find((item) => item.code === tier)?.color }} aria-hidden="true" />
+                    <span className="h-3 w-3 rounded-full ring-4 ring-white/5" style={{ backgroundColor: TIER_COLORS[tier] }} aria-hidden="true" />
                     <div>
                       <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Current database tier</p>
-                      <p className="text-base font-semibold text-foreground">{tierLabel} <span className="font-mono text-xs font-medium text-muted-foreground">{TIERS.find((item) => item.code === tier)?.multiplier}</span></p>
+                      <p className="text-base font-semibold text-foreground">{tierLabel} <span className="font-mono text-xs font-medium text-muted-foreground">×{tiers.find((item) => item.tier === tier)?.multiplier ?? '—'}</span></p>
                     </div>
                   </div>
-                  {nextTier ? (
+                  {!tiers.length && tiersQuery.isLoading ? <p className="text-xs text-muted-foreground">Loading tier rules…</p> : nextTier ? (
                     <div className="rounded-lg border border-[#1C69D4]/25 bg-[#1C69D4]/[0.07] px-3 py-2 text-right">
-                      <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Next up: {nextTier.label}</p>
+                    <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Next up: {nextTier.label}</p>
                       <p className="font-mono text-sm font-semibold tabular-nums text-[#7DB7FF]">{pointsToNextTier.toLocaleString()} pts to go</p>
                     </div>
                   ) : (
@@ -186,10 +207,10 @@ export function LoyaltyCard({
                 <div>
                   <div className="mb-2 flex items-center justify-between text-[11px] text-muted-foreground">
                     <span>{lifetimePoints.toLocaleString()} lifetime points</span>
-                    <span>{nextTier ? `${nextTier.min.toLocaleString()} pts unlocks ${nextTier.label}` : 'Maximum tier reached'}</span>
+                  <span>{nextTier ? `${nextTier.minPoints.toLocaleString()} pts unlocks ${nextTier.label}` : 'Maximum tier reached'}</span>
                   </div>
                   <div className="h-2.5 overflow-hidden rounded-full bg-[#202938] p-[2px]" role="progressbar" aria-valuenow={Math.round(tierProgress)} aria-valuemin={0} aria-valuemax={100} aria-label={nextTier ? `${pointsToNextTier} points until ${nextTier.label} tier` : 'Platinum tier reached'}>
-                    <div className="h-full rounded-full transition-[width] duration-700" style={{ width: `${tierProgress}%`, background: `linear-gradient(90deg, ${TIERS.find((item) => item.code === progressTier.code)?.color ?? '#1C69D4'}, ${nextTier?.color ?? '#83C9F4'})`, boxShadow: `0 0 14px ${nextTier?.color ?? '#83C9F4'}66` }} />
+                  <div className="h-full rounded-full transition-[width] duration-700" style={{ width: `${tierProgress}%`, background: `linear-gradient(90deg, ${progressTier?.color ?? '#1C69D4'}, ${nextTier?.color ?? '#83C9F4'})`, boxShadow: `0 0 14px ${nextTier?.color ?? '#83C9F4'}66` }} />
                   </div>
                 </div>
               </div>
@@ -199,20 +220,21 @@ export function LoyaltyCard({
 
             {/* Tier strip — unchanged */}
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-              {TIERS.map((item) => (
-                <div key={item.code} className={`relative overflow-hidden rounded-xl border px-3.5 py-3 transition-colors ${tier === item.code ? 'bg-[#1B2330]' : 'border-border bg-background/50'}`} style={tier === item.code ? { borderColor: `${item.color}80`, boxShadow: `inset 0 1px 0 ${item.color}1f` } : undefined}>
-                  {tier === item.code ? <span className="absolute inset-x-0 top-0 h-0.5" style={{ backgroundColor: item.color }} aria-hidden="true" /> : null}
+              {tierCards.map((item) => (
+                <div key={item.tier} className={`relative overflow-hidden rounded-xl border px-3.5 py-3 transition-colors ${tier === item.tier ? 'bg-[#1B2330]' : 'border-border bg-background/50'}`} style={tier === item.tier ? { borderColor: `${item.color}80`, boxShadow: `inset 0 1px 0 ${item.color}1f` } : undefined}>
+                  {tier === item.tier ? <span className="absolute inset-x-0 top-0 h-0.5" style={{ backgroundColor: item.color }} aria-hidden="true" /> : null}
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2">
                       <span className="h-2.5 w-2.5 shrink-0 rounded-full ring-2 ring-white/5" style={{ backgroundColor: item.color, boxShadow: `0 0 10px ${item.color}70` }} aria-hidden="true" />
-                      <span className={`truncate text-sm font-semibold ${tier === item.code ? 'text-foreground' : 'text-muted-foreground'}`}>{item.label}</span>
+                      <span className={`truncate text-sm font-semibold ${tier === item.tier ? 'text-foreground' : 'text-muted-foreground'}`}>{item.label}</span>
                     </div>
                     <span className="shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[11px] font-semibold" style={{ color: item.color, backgroundColor: `${item.color}12` }}>{item.multiplier}</span>
                   </div>
                   <p className="mt-2 font-mono text-[11px] tabular-nums text-muted-foreground">
-                    {item.max === null ? `${item.min.toLocaleString()}+ pts` : `${item.min.toLocaleString()}–${item.max.toLocaleString()} pts`}
+                    {item.nextMin === null ? `${item.minPoints.toLocaleString()}+ pts` : `${item.minPoints.toLocaleString()}–${(item.nextMin - 1).toLocaleString()} pts`}
                   </p>
-                  {tier === item.code ? <span className="mt-2 inline-flex rounded-full px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide" style={{ color: item.color, backgroundColor: `${item.color}18` }}>Current tier</span> : null}
+                  <p className="mt-1 font-mono text-xs font-semibold" style={{ color: item.color }}>×{item.multiplier}</p>
+                  {tier === item.tier ? <span className="mt-2 inline-flex rounded-full px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide" style={{ color: item.color, backgroundColor: `${item.color}18` }}>Current tier</span> : null}
                 </div>
               ))}
             </div>
@@ -230,8 +252,14 @@ export function LoyaltyCard({
                 </p>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {COUPON_CATALOG.map((offer) => {
+              {!preview && offersQuery.isLoading ? (
+                <div className="col-span-full h-20 animate-pulse rounded-lg border border-border bg-background/50" aria-label="Loading redeemable offers" />
+              ) : !preview && offersQuery.isError ? (
+                <div className="col-span-full flex items-center justify-between gap-3 rounded-lg border border-border bg-background/50 p-3 text-xs"><span className="text-muted-foreground">{extractApiErrorMessage(offersQuery.error)}</span><button type="button" onClick={() => void offersQuery.refetch()} className="font-medium text-[#1C69D4] hover:underline">Retry</button></div>
+              ) : activeOffers.length === 0 ? (
+                <p className="col-span-full rounded-lg border border-border bg-background/50 p-4 text-xs text-muted-foreground">There are no active offers available right now.</p>
+              ) : <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {activeOffers.map((offer) => {
                   const affordable = availablePoints >= offer.pointsCost;
                   const selected = selectedOfferId === offer.id;
                   return (
@@ -247,6 +275,8 @@ export function LoyaltyCard({
                           : 'border-border bg-background/50 hover:border-[#C5D0DF]/30'
                       }`}
                     >
+                      <span className="line-clamp-1 w-full text-xs font-semibold text-foreground" title={offer.name}>{offer.name}
+                      </span>
                       <span className="font-mono text-sm font-semibold tabular-nums text-foreground">
                         {formatTnd(offer.valueTnd)}
                       </span>
@@ -256,7 +286,7 @@ export function LoyaltyCard({
                     </button>
                   );
                 })}
-              </div>
+              </div>}
 
               <button
                 type="button"
@@ -270,7 +300,7 @@ export function LoyaltyCard({
                     ? 'Select a voucher above'
                     : !canRedeemSelected
                       ? `${(selectedOffer.pointsCost - availablePoints).toLocaleString()} pts short`
-                      : `Redeem ${selectedOffer.label} for ${selectedOffer.pointsCost.toLocaleString()} pts`}
+                      : `Redeem ${selectedOffer.name} for ${selectedOffer.pointsCost.toLocaleString()} pts`}
               </button>
             </div>
 

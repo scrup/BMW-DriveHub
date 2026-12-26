@@ -7,6 +7,7 @@ import { LoginPage } from '@/src/pages/auth/LoginPage';
 import { UnauthorizedPage } from '@/src/pages/auth/UnauthorizedPage';
 import { AdminDashboard } from '@/src/pages/back-office/AdminDashboard';
 import { CampaignManagementPage } from '@/src/pages/back-office/CampaignManagementPage';
+import { LoyaltyManagementPage } from '@/src/pages/back-office/LoyaltyManagementPage';
 import { EventManagementPage } from '@/src/pages/back-office/EventManagementPage';
 import { MaintenanceManagementPage } from '@/src/pages/back-office/MaintenanceManagementPage';
 import { ReclamationManagementPage } from '@/src/pages/back-office/ReclamationManagementPage';
@@ -81,6 +82,7 @@ export function AppRouter() {
           <Route path="reclamations" element={<ReclamationManagementPage />} />
           <Route path="maintenance" element={<MaintenanceManagementPage />} />
           <Route path="campaigns" element={<CampaignManagementPage />} />
+          <Route path="loyalty" element={<LoyaltyManagementPage />} />
         </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />

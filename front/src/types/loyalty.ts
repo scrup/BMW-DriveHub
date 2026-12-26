@@ -1,6 +1,25 @@
 export type CouponStatus = 'ACTIVE' | 'USED' | 'EXPIRED';
+export type LoyaltyOfferStatus = 'ACTIVE' | 'INACTIVE';
 export type CouponCategory = 'SERVICE' | 'ACCESSORY' | 'EXPERIENCE';
 export type LoyaltyTierCode = 'BRONZE' | 'ARGENT' | 'OR' | 'PLATINE';
+
+export interface LoyaltyTierLevel {
+  tier: LoyaltyTierCode;
+  minPoints: number;
+  multiplier: number;
+  order: number;
+}
+
+export interface LoyaltyOffer {
+  id: string;
+  name: string;
+  description: string | null;
+  valueTnd: number;
+  pointsCost: number;
+  status: LoyaltyOfferStatus;
+}
+
+export type LoyaltyOfferInput = Omit<LoyaltyOffer, 'id'>;
 
 export interface LoyaltyAccount {
   id: string;

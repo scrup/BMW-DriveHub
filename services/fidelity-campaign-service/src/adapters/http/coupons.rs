@@ -138,21 +138,9 @@ pub async fn redeem_coupon(
             })),
         )
             .into_response(),
-        Err(RedeemFailure::Rule(RedeemError::TierNotEligible { required, current })) => (
-            StatusCode::UNPROCESSABLE_ENTITY,
-            Json(json!({
-                "message": format!("Requires {required:?} tier or above (current: {current:?})")
-            })),
-        )
-            .into_response(),
         Err(RedeemFailure::Rule(RedeemError::OfferNotActive)) => (
             StatusCode::CONFLICT,
             Json(json!({"message": "Offer is not active"})),
-        )
-            .into_response(),
-        Err(RedeemFailure::Rule(RedeemError::QuotaExhausted)) => (
-            StatusCode::CONFLICT,
-            Json(json!({"message": "Offer quota exhausted"})),
         )
             .into_response(),
         Err(RedeemFailure::Infra(e)) => {

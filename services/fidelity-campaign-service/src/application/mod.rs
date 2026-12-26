@@ -2,6 +2,7 @@
 
 pub mod integration;
 pub mod loyalty;
+pub mod loyalty_management;
 pub mod notifications;
 pub mod promotions;
 pub mod recommendations;

@@ -16,8 +16,6 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tower-http = { version = "0.6", features = ["trace"] }
 tower = "0.5"
-lapin = "2"
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
 async-trait = "0.1"     # for `async fn` in trait objects
 thiserror   = "1"       # for domain error derives
 anyhow = "1.0.105"

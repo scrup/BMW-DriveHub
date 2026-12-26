@@ -2,5 +2,4 @@
 
 pub mod http;
 pub mod postgres;
-pub mod rabbitmq;
 pub mod jobs;

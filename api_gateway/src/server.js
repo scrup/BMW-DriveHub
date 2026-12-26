@@ -101,6 +101,10 @@ const userManagementProxy = createServiceProxy(
 );
 
 app.use('/api/campaigns', requireIdentity, requireAdmin, rustServiceProxy);
+app.get('/api/offers', requireIdentity, rustServiceProxy);
+app.use('/api/admin/offers', requireIdentity, requireAdmin, rustServiceProxy);
+app.get('/api/loyalty/tiers', requireIdentity, rustServiceProxy);
+app.put('/api/admin/loyalty/tiers', requireIdentity, requireAdmin, rustServiceProxy);
 app.use('/api/admin/users', requireIdentity, requireAdmin, userManagementProxy);
 app.post('/api/users/:clientId/onboarding', requireIdentity, rustServiceProxy);
 app.get('/api/users/:clientId/loyalty-account', requireIdentity, rustServiceProxy);

@@ -3,18 +3,13 @@
 // src/domain/loyalty/mod.rs
 pub mod rules;
 
-use crate::domain::promotions::Offer;
-use crate::domain::shared::tier::Tier;
 use chrono::{DateTime, Utc};
 use thiserror::Error;
 
 #[derive(Debug, Clone)]
 pub struct Account {
     pub id: uuid::Uuid,
-    pub client_id: uuid::Uuid,
     pub balance: i64,      // solde_points — spendable
-    pub lifetime: i64,     // cumul_points_gagnes — never decreases
-    pub tier: Tier,
 }
 
 /// What the API returns for a coupon. Pure data, serialises directly.
@@ -36,10 +31,6 @@ pub struct CouponView {
 pub enum RedeemError {
     #[error("Insufficient points: {needed} required, {available} available")]
     InsufficientPoints { needed: i64, available: i64 },
-    #[error("Requires {required:?} tier or above (current: {current:?})")]
-    TierNotEligible { required: Tier, current: Tier },
     #[error("Offer is not active")]
     OfferNotActive,
-    #[error("Offer quota exhausted")]
-    QuotaExhausted,
 }

@@ -43,3 +43,12 @@ Notification routes use the same gateway-authenticated client identity as coupon
 - `PUT /api/campaigns/{id}` replaces the editable campaign fields.
 
 These endpoints use the existing `campagne` table columns: `id`, `nom`, `description`, `date_debut`, `date_fin`, `statut`, and `segment_cible`.
+
+## Offers and loyalty tiers
+
+- `GET /api/offers` returns active offers for signed-in members.
+- `GET /api/admin/offers`, `POST /api/admin/offers`, `PUT /api/admin/offers/{id}`, and `DELETE /api/admin/offers/{id}` provide admin offer CRUD against `offre` (`id`, `nom`, `description`, `valeur_reduction`, `cout_en_points`, `statut`). Offers with existing redemptions cannot be deleted.
+- `GET /api/loyalty/tiers` returns the ordered thresholds and multipliers from `niveau_fidelite`.
+- `PUT /api/admin/loyalty/tiers` saves all four thresholds atomically. Bronze must start at zero and each following tier must start above the previous one. The update recalculates `compte_fidelite.niveau` for existing accounts using lifetime earned points.
+
+The admin UI is available at `/admin/loyalty`. Active offers from the same `offre` rows are shown in the Garage redemption catalog, and Garage tier intervals and multipliers come from `niveau_fidelite`.

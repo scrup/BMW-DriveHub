@@ -11,6 +11,7 @@ import {
   Users,
   Wrench,
   X,
+  Award,
 } from 'lucide-react';
 import { useAuth } from '@/src/app/providers/AuthProvider';
 import { BmwLogo } from '@/src/components/atoms/BmwLogo';
@@ -25,6 +26,7 @@ const ADMIN_NAV_ITEMS = [
   { to: '/admin/reclamations', label: 'Reclamation Service', icon: MessageSquareWarning, end: false },
   { to: '/admin/maintenance', label: 'Maintenance Service', icon: Wrench, end: false },
   { to: '/admin/campaigns', label: 'Campaign Management', icon: Megaphone, end: false },
+  { to: '/admin/loyalty', label: 'Offers & Loyalty', icon: Award, end: false },
 ];
 
 interface SidebarProps {

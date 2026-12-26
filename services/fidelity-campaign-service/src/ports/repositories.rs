@@ -7,7 +7,9 @@ use uuid::Uuid;
 
 use crate::domain::loyalty::{CouponView, RedeemError};
 use crate::domain::notifications::Notification;
-use crate::domain::promotions::{Campaign, CampaignInput};
+use crate::domain::promotions::{
+    Campaign, CampaignInput, LoyaltyTierInput, LoyaltyTierLevel, ManagedOffer, OfferInput,
+};
 
 #[async_trait]
 pub trait CampaignRepository: Send + Sync {
@@ -19,6 +21,16 @@ pub trait CampaignRepository: Send + Sync {
         input: CampaignInput,
     ) -> Result<Option<Campaign>, anyhow::Error>;
     async fn delete(&self, id: Uuid) -> Result<bool, anyhow::Error>;
+}
+
+#[async_trait]
+pub trait LoyaltyManagementRepository: Send + Sync {
+    async fn list_offers(&self, include_inactive: bool) -> Result<Vec<ManagedOffer>, anyhow::Error>;
+    async fn create_offer(&self, input: OfferInput) -> Result<ManagedOffer, anyhow::Error>;
+    async fn update_offer(&self, id: Uuid, input: OfferInput) -> Result<Option<ManagedOffer>, anyhow::Error>;
+    async fn delete_offer(&self, id: Uuid) -> Result<bool, anyhow::Error>;
+    async fn list_tiers(&self) -> Result<Vec<LoyaltyTierLevel>, anyhow::Error>;
+    async fn update_tiers(&self, tiers: Vec<LoyaltyTierInput>) -> Result<Vec<LoyaltyTierLevel>, anyhow::Error>;
 }
 
 #[async_trait]
