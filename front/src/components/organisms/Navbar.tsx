@@ -4,6 +4,7 @@ import { Menu, X } from 'lucide-react';
 import { useAuth } from '@/src/app/providers/AuthProvider';
 import { BmwLogo } from '@/src/components/atoms/BmwLogo';
 import { Button } from '@/src/components/atoms/Button';
+import { NotificationBell } from '@/src/components/organisms/NotificationBell';
 import { cn } from '@/src/utils/cn';
 
 const NAV_LINKS = [
@@ -16,7 +17,7 @@ const NAV_LINKS = [
 
 export function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const { isAuthenticated, isAdmin } = useAuth();
+  const { user, isAuthenticated, isAdmin } = useAuth();
   const navigate = useNavigate();
 
   const handlePrimaryAction = () => {
@@ -69,6 +70,10 @@ export function Navbar() {
         </nav>
 
         <div className="flex items-center gap-3 shrink-0">
+          {isAuthenticated && !isAdmin && user ? (
+            <NotificationBell userId={user.id} />
+          ) : null}
+
           <Button
             type="button"
             variant="default"

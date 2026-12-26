@@ -8,7 +8,9 @@ use axum::{
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::adapters::http::auth::authorize_coupon_client;
+use crate::adapters::http::auth::{
+    authorize_account_onboarding, authorize_admin, authorize_coupon_client,
+};
 use crate::adapters::http::state::AppState;
 use crate::domain::loyalty::RedeemError;
 use crate::ports::repositories::RedeemFailure;
@@ -26,7 +28,7 @@ pub async fn onboard_client(
     Path(client_id): Path<Uuid>,
     headers: HeaderMap,
 ) -> Response {
-    if let Err(status) = authorize_coupon_client(&headers, client_id) {
+    if let Err(status) = authorize_account_onboarding(&headers, client_id) {
         return status.into_response();
     }
 
@@ -38,6 +40,54 @@ pub async fn onboard_client(
         Err(error) => {
             tracing::error!("loyalty account onboarding failed: {error:?}");
             (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"message": "Internal error"}))).into_response()
+        }
+    }
+}
+
+/// Return the current persisted loyalty balance and tier for the caller.
+/// This also provisions a missing account, so the route is safe to retry.
+pub async fn get_loyalty_account(
+    State(state): State<AppState>,
+    Path(client_id): Path<Uuid>,
+    headers: HeaderMap,
+) -> Response {
+    if let Err(status) = authorize_coupon_client(&headers, client_id) {
+        return status.into_response();
+    }
+
+    match state.ensure_account.execute(client_id).await {
+        Ok((account, _created)) => Json(account).into_response(),
+        Err(error) => {
+            tracing::error!("loyalty account lookup failed: {error:?}");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({"message": "Internal error"})),
+            )
+                .into_response()
+        }
+    }
+}
+
+/// Delete a client's loyalty account. Repeated calls are successful and do not
+/// expose whether another client's account exists.
+pub async fn delete_loyalty_account(
+    State(state): State<AppState>,
+    Path(client_id): Path<Uuid>,
+    headers: HeaderMap,
+) -> Response {
+    if let Err(status) = authorize_admin(&headers) {
+        return status.into_response();
+    }
+
+    match state.delete_account.execute(client_id).await {
+        Ok(_) => StatusCode::NO_CONTENT.into_response(),
+        Err(error) => {
+            tracing::error!("loyalty account deletion failed: {error:?}");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({"message": "Internal error"})),
+            )
+                .into_response()
         }
     }
 }

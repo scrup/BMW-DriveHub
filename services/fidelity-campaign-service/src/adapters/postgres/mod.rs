@@ -1,6 +1,7 @@
 //! SQLx pool, repository implementations, row mapping, and PostgreSQL transaction handling.
 pub mod campaigns;
 pub mod loyalty;
+pub mod notifications;
 
 use crate::config::Config;
 use sqlx::{postgres::PgPoolOptions, PgPool};

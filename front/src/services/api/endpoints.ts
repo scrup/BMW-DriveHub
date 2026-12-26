@@ -15,6 +15,12 @@ export const API_ENDPOINTS = {
     BASE: '/api/campaigns',
     BY_ID: (id: string) => `/api/campaigns/${id}`,
   },
+  LOYALTY_SERVICE: {
+    NOTIFICATIONS: (clientId: string) =>
+      `/api/users/${encodeURIComponent(clientId)}/notifications`,
+    NOTIFICATION_READ: (clientId: string, notificationId: string) =>
+      `/api/users/${encodeURIComponent(clientId)}/notifications/${encodeURIComponent(notificationId)}/read`,
+  },
   USER_SERVICE: {
     BASE: '/api/v1/users',
     BY_ID: (userId: string) => `/api/v1/users/${userId}`,

@@ -1,5 +1,14 @@
 export type CouponStatus = 'ACTIVE' | 'USED' | 'EXPIRED';
 export type CouponCategory = 'SERVICE' | 'ACCESSORY' | 'EXPERIENCE';
+export type LoyaltyTierCode = 'BRONZE' | 'ARGENT' | 'OR' | 'PLATINE';
+
+export interface LoyaltyAccount {
+  id: string;
+  clientId: string;
+  balance: number;
+  lifetimePoints: number;
+  tier: LoyaltyTierCode;
+}
 
 export interface LoyaltyCoupon {
   id: string;
@@ -7,7 +16,7 @@ export interface LoyaltyCoupon {
   label: string;
   category: CouponCategory;
   pointsCost: number;
-  valueEur: number;
+  valueTnd: number;
   status: CouponStatus;
   issuedAt: string;
   expiresAt: string;
@@ -19,5 +28,5 @@ export interface CouponOffer {
   label: string;
   description: string;
   pointsCost: number;
-  valueEur: number;
+  valueTnd: number;
 }

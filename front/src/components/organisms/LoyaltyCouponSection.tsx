@@ -1,48 +1,53 @@
 import { useMemo, useState } from 'react';
-import { Award, Copy, Ticket } from 'lucide-react';
+import { Award, Copy, Sparkles, Ticket } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/src/components/atoms/Badge';
 import { COUPON_CATALOG } from '@/src/data/preview/couponCatalog';
-import { useLoyaltyCoupons, useRedeemCoupon } from '@/src/hooks/useLoyaltyCoupons';
-import type { LoyaltyCoupon } from '@/src/types/loyalty';
+import { useLoyaltyAccount, useLoyaltyCoupons, useRedeemCoupon } from '@/src/hooks/useLoyaltyCoupons';
+import type { LoyaltyCoupon, LoyaltyTierCode } from '@/src/types/loyalty';
 import { extractApiErrorMessage } from '@/src/utils/apiError';
 import { formatDate } from '@/src/utils/formatters';
 
 type View = 'overview' | 'redeem';
-type Tier = 'BRONZE' | 'SILVER' | 'GOLD';
-
 interface LoyaltyCardProps {
   userId: string;
-  availablePoints: number;
-  lifetimePoints: number;
-  onRedeemed: (pointsCost: number) => void;
+  preview?: boolean;
 }
 
-const TIER_THRESHOLDS: Record<Tier, { min: number; max: number; multiplier: string; label: string }> = {
-  BRONZE: { min: 0, max: 499, multiplier: '×1.0', label: 'Bronze' },
-  SILVER: { min: 500, max: 1499, multiplier: '×1.25', label: 'Silver' },
-  GOLD:   { min: 1500, max: Infinity, multiplier: '×1.5', label: 'Gold' },
+const TIER_LABELS: Record<LoyaltyTierCode, string> = {
+  BRONZE: 'Bronze', ARGENT: 'Silver', OR: 'Gold', PLATINE: 'Platinum',
 };
 
-function deriveTier(lifetime: number): Tier {
-  if (lifetime >= 1500) return 'GOLD';
-  if (lifetime >= 500) return 'SILVER';
-  return 'BRONZE';
-}
+const TIERS: { code: LoyaltyTierCode; label: string; min: number; max: number | null; multiplier: string; color: string }[] = [
+  { code: 'BRONZE', label: 'Bronze', min: 0, max: 499, multiplier: '×1.0', color: '#CD7F32' },
+  { code: 'ARGENT', label: 'Silver', min: 500, max: 1499, multiplier: '×1.25', color: '#C5D0DF' },
+  { code: 'OR', label: 'Gold', min: 1500, max: 2999, multiplier: '×1.5', color: '#E5B84B' },
+  { code: 'PLATINE', label: 'Platinum', min: 3000, max: null, multiplier: '×1.75', color: '#83C9F4' },
+];
+
+const formatTnd = (value: number) => `${new Intl.NumberFormat('fr-TN', { maximumFractionDigits: 3 }).format(value)} TND`;
 
 export function LoyaltyCard({
   userId,
-  availablePoints,
-  lifetimePoints,
-  onRedeemed,
+  preview = false,
 }: LoyaltyCardProps) {
   const [view, setView] = useState<View>('overview');
   const [selectedOfferId, setSelectedOfferId] = useState<string | null>(null);
 
-  const tier = deriveTier(lifetimePoints);
-  const tierMeta = TIER_THRESHOLDS[tier];
-  const pointsToGold = Math.max(0, 1500 - lifetimePoints);
-  const progressPct = Math.min(100, (lifetimePoints / 1500) * 100);
+  const accountQuery = useLoyaltyAccount(userId, !preview);
+  const account = preview
+    ? { balance: 840, lifetimePoints: 1120, tier: 'ARGENT' as const }
+    : accountQuery.data;
+  const availablePoints = account?.balance ?? 0;
+  const lifetimePoints = account?.lifetimePoints ?? 0;
+  const tier = account?.tier ?? 'BRONZE';
+  const tierLabel = TIER_LABELS[tier];
+  const progressTier = [...TIERS].reverse().find((item) => lifetimePoints >= item.min) ?? TIERS[0];
+  const nextTier = TIERS.find((item) => item.min > lifetimePoints);
+  const pointsToNextTier = nextTier ? nextTier.min - lifetimePoints : 0;
+  const tierProgress = nextTier
+    ? Math.min(100, ((lifetimePoints - progressTier.min) / (nextTier.min - progressTier.min)) * 100)
+    : 100;
 
   const { data: coupons = [], isLoading, isError, error, refetch } = useLoyaltyCoupons(userId);
   const redeemCoupon = useRedeemCoupon();
@@ -58,7 +63,6 @@ export function LoyaltyCard({
     try {
       const coupon = await redeemCoupon.mutateAsync({ userId, offerId: selectedOffer.id });
       toast.success(`${coupon.label} issued · code ${coupon.code}`);
-      onRedeemed(selectedOffer.pointsCost);
       setSelectedOfferId(null);
     } catch (err) {
       toast.error(extractApiErrorMessage(err));
@@ -91,13 +95,11 @@ export function LoyaltyCard({
           className="inline-flex items-center gap-2 self-start rounded-full border border-[#C5D0DF]/40 bg-[#1B2330] px-4 py-2 sm:self-center"
         >
           <Award className="h-[18px] w-[18px] fill-[#C5D0DF] text-[#C5D0DF]" aria-hidden="true" />
-          <span className="text-sm font-medium text-foreground">{tierMeta.label} Tier</span>
-          <span className="h-4 w-px bg-[#C5D0DF]/30" aria-hidden="true" />
-          <span className="font-mono text-sm tabular-nums text-[#C5D0DF]">{tierMeta.multiplier}</span>
+          <span className="text-sm font-medium text-foreground">{tierLabel} Tier</span>
         </div>
       </div>
 
-      <article className="flex flex-col gap-5 rounded-xl border border-border bg-card p-5 sm:p-6">
+      <article className="flex flex-col gap-5 rounded-xl border border-border bg-card p-5 shadow-[0_14px_42px_rgba(0,0,0,0.12)] sm:p-6">
         {/* Segmented control — theme-matched to your active tier card */}
         <div
           role="tablist"
@@ -122,115 +124,97 @@ export function LoyaltyCard({
           ))}
         </div>
 
-        {view === 'overview' && (
+        {!preview && accountQuery.isLoading ? (
+          <div className="h-32 animate-pulse rounded-lg border border-border bg-background/50" aria-label="Loading loyalty account" />
+        ) : !preview && accountQuery.isError ? (
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-background/50 p-3 text-xs">
+            <span className="text-muted-foreground">{extractApiErrorMessage(accountQuery.error)}</span>
+            <button type="button" onClick={() => void accountQuery.refetch()} className="font-medium text-[#1C69D4] hover:underline">Retry</button>
+          </div>
+        ) : view === 'overview' && (
           <>
             {/* KPI + progress — unchanged from your Fidelity Points card */}
             <div className="grid grid-cols-1 items-center gap-5 lg:grid-cols-12">
               <div className="grid grid-cols-2 gap-3 lg:col-span-5">
-                <div className="flex flex-col gap-1 rounded-lg border border-border bg-background/50 p-4">
-                  <span className="text-xs font-medium text-muted-foreground">Available Points</span>
-                  <div className="flex items-baseline gap-1">
-                    <span className="font-mono text-2xl font-semibold tabular-nums text-foreground">
-                      {availablePoints.toLocaleString()}
-                    </span>
-                    <span className="text-xs text-muted-foreground">pts</span>
+                <div className="relative isolate flex min-h-36 flex-col justify-between overflow-hidden rounded-xl border border-[#1C69D4]/35 bg-gradient-to-br from-[#173C72] via-[#10294D] to-[#111827] p-4 shadow-inner sm:p-5">
+                  <div className="absolute -right-5 -top-8 -z-10 h-32 w-32 rounded-full border border-white/10 bg-white/[0.04]" aria-hidden="true" />
+                  <div className="absolute -right-1 top-6 -z-10 h-16 w-16 rounded-full border border-white/10" aria-hidden="true" />
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium uppercase tracking-[0.14em] text-blue-100/75">Available Points</span>
+                    <span className="rounded-lg border border-white/10 bg-white/[0.07] p-2 text-blue-100"><Sparkles className="h-4 w-4" aria-hidden="true" /></span>
                   </div>
-                  <span className="text-xs text-muted-foreground">Spendable balance</span>
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="font-mono text-3xl font-semibold tabular-nums tracking-tight text-white sm:text-4xl">{availablePoints.toLocaleString()}</span>
+                    <span className="text-xs font-medium text-blue-100/70">pts</span>
+                  </div>
+                  <span className="text-xs text-blue-100/65">Ready to use on your next reward</span>
                 </div>
-                <div className="flex flex-col gap-1 rounded-lg border border-border bg-background/50 p-4">
-                  <span className="text-xs font-medium text-muted-foreground">Lifetime Points</span>
-                  <div className="flex items-baseline gap-1">
-                    <span className="font-mono text-2xl font-semibold tabular-nums text-foreground">
-                      {lifetimePoints.toLocaleString()}
-                    </span>
+                <div className="flex min-h-36 flex-col justify-between rounded-xl border border-border bg-background/60 p-4 sm:p-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">Lifetime Points</span>
+                    <Award className="h-5 w-5 text-[#C5D0DF]" aria-hidden="true" />
+                  </div>
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="font-mono text-2xl font-semibold tabular-nums text-foreground">{lifetimePoints.toLocaleString()}</span>
                     <span className="text-xs text-muted-foreground">pts</span>
                   </div>
-                  <span className="text-xs text-muted-foreground">Gross total earned</span>
+                  <span className="text-xs text-muted-foreground">Total points earned over time</span>
                 </div>
               </div>
 
-              <div className="flex flex-col gap-3 lg:col-span-7 lg:pl-4">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-medium text-foreground">Progress to Gold Tier</span>
-                  <span className="font-mono text-xs tabular-nums text-[#E5B84B]">
-                    {pointsToGold > 0 ? `${pointsToGold.toLocaleString()} pts to reach Gold` : 'Gold reached'}
-                  </span>
+              <div className="flex flex-col justify-center gap-4 rounded-xl border border-border bg-background/50 p-4 sm:p-5 lg:col-span-7 lg:ml-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <span className="h-3 w-3 rounded-full ring-4 ring-white/5" style={{ backgroundColor: TIERS.find((item) => item.code === tier)?.color }} aria-hidden="true" />
+                    <div>
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Current database tier</p>
+                      <p className="text-base font-semibold text-foreground">{tierLabel} <span className="font-mono text-xs font-medium text-muted-foreground">{TIERS.find((item) => item.code === tier)?.multiplier}</span></p>
+                    </div>
+                  </div>
+                  {nextTier ? (
+                    <div className="rounded-lg border border-[#1C69D4]/25 bg-[#1C69D4]/[0.07] px-3 py-2 text-right">
+                      <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Next up: {nextTier.label}</p>
+                      <p className="font-mono text-sm font-semibold tabular-nums text-[#7DB7FF]">{pointsToNextTier.toLocaleString()} pts to go</p>
+                    </div>
+                  ) : (
+                    <div className="rounded-lg border border-[#83C9F4]/25 bg-[#83C9F4]/[0.07] px-3 py-2 text-right">
+                      <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Top tier unlocked</p>
+                      <p className="text-sm font-semibold text-[#83C9F4]">Platinum status</p>
+                    </div>
+                  )}
                 </div>
                 <div>
-                  <div
-                    className="h-2.5 w-full overflow-hidden rounded-full bg-[#212A3A]"
-                    role="progressbar"
-                    aria-valuenow={lifetimePoints}
-                    aria-valuemin={0}
-                    aria-valuemax={1500}
-                    aria-label={`${lifetimePoints.toLocaleString()} of 1,500 lifetime points toward Gold tier`}
-                  >
-                    <div
-                      className="h-full rounded-full bg-[#C5D0DF]"
-                      style={{ width: `${progressPct.toFixed(1)}%` }}
-                    />
+                  <div className="mb-2 flex items-center justify-between text-[11px] text-muted-foreground">
+                    <span>{lifetimePoints.toLocaleString()} lifetime points</span>
+                    <span>{nextTier ? `${nextTier.min.toLocaleString()} pts unlocks ${nextTier.label}` : 'Maximum tier reached'}</span>
                   </div>
-                  <div className="mt-2 grid grid-cols-3 items-center font-mono text-[11px] tabular-nums">
-                    <span className="flex items-center gap-1.5 text-muted-foreground">
-                      <i className="h-1.5 w-1.5 rounded-full bg-[#CD7F32]" />0
-                    </span>
-                    <span className="flex items-center justify-center gap-1.5 text-foreground">
-                      <i className="h-1.5 w-1.5 rounded-full bg-[#C5D0DF]" />500 (Silver)
-                    </span>
-                    <span className="flex items-center justify-end gap-1.5 text-muted-foreground">
-                      <i className="h-1.5 w-1.5 rounded-full bg-[#E5B84B]/60" />1,500 (Gold)
-                    </span>
+                  <div className="h-2.5 overflow-hidden rounded-full bg-[#202938] p-[2px]" role="progressbar" aria-valuenow={Math.round(tierProgress)} aria-valuemin={0} aria-valuemax={100} aria-label={nextTier ? `${pointsToNextTier} points until ${nextTier.label} tier` : 'Platinum tier reached'}>
+                    <div className="h-full rounded-full transition-[width] duration-700" style={{ width: `${tierProgress}%`, background: `linear-gradient(90deg, ${TIERS.find((item) => item.code === progressTier.code)?.color ?? '#1C69D4'}, ${nextTier?.color ?? '#83C9F4'})`, boxShadow: `0 0 14px ${nextTier?.color ?? '#83C9F4'}66` }} />
                   </div>
                 </div>
               </div>
-            </div>
+              </div>
 
             <div className="h-px w-full bg-border" aria-hidden="true" />
 
             {/* Tier strip — unchanged */}
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-              <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background/50 px-4 py-3">
-                <div className="flex items-center gap-2">
-                  <i className="h-2.5 w-2.5 rounded-full bg-[#CD7F32]" />
-                  <span className="text-sm font-semibold text-muted-foreground">Bronze</span>
-                  <span className="font-mono text-xs text-[#CD7F32]">×1.0</span>
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+              {TIERS.map((item) => (
+                <div key={item.code} className={`relative overflow-hidden rounded-xl border px-3.5 py-3 transition-colors ${tier === item.code ? 'bg-[#1B2330]' : 'border-border bg-background/50'}`} style={tier === item.code ? { borderColor: `${item.color}80`, boxShadow: `inset 0 1px 0 ${item.color}1f` } : undefined}>
+                  {tier === item.code ? <span className="absolute inset-x-0 top-0 h-0.5" style={{ backgroundColor: item.color }} aria-hidden="true" /> : null}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="h-2.5 w-2.5 shrink-0 rounded-full ring-2 ring-white/5" style={{ backgroundColor: item.color, boxShadow: `0 0 10px ${item.color}70` }} aria-hidden="true" />
+                      <span className={`truncate text-sm font-semibold ${tier === item.code ? 'text-foreground' : 'text-muted-foreground'}`}>{item.label}</span>
+                    </div>
+                    <span className="shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[11px] font-semibold" style={{ color: item.color, backgroundColor: `${item.color}12` }}>{item.multiplier}</span>
+                  </div>
+                  <p className="mt-2 font-mono text-[11px] tabular-nums text-muted-foreground">
+                    {item.max === null ? `${item.min.toLocaleString()}+ pts` : `${item.min.toLocaleString()}–${item.max.toLocaleString()} pts`}
+                  </p>
+                  {tier === item.code ? <span className="mt-2 inline-flex rounded-full px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide" style={{ color: item.color, backgroundColor: `${item.color}18` }}>Current tier</span> : null}
                 </div>
-                <span className="font-mono text-xs text-muted-foreground">0–499 pts</span>
-              </div>
-              <div className={`flex items-center justify-between gap-2 rounded-lg px-4 py-3 ${
-                tier === 'SILVER'
-                  ? 'border border-[#C5D0DF]/50 bg-[#1B2330]'
-                  : 'border border-border bg-background/50'
-              }`}>
-                <div className="flex items-center gap-2">
-                  <i className="h-2.5 w-2.5 rounded-full bg-[#C5D0DF]" />
-                  <span className={`text-sm font-semibold ${tier === 'SILVER' ? 'text-foreground' : 'text-muted-foreground'}`}>Silver</span>
-                  <span className="font-mono text-xs text-[#C5D0DF]">×1.25</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className={`font-mono text-xs ${tier === 'SILVER' ? 'text-foreground' : 'text-muted-foreground'}`}>500–1,499 pts</span>
-                  {tier === 'SILVER' && (
-                    <span className="rounded bg-[#212A3A] px-2 py-1 text-[10px] font-medium text-[#C5D0DF]">Active</span>
-                  )}
-                </div>
-              </div>
-              <div className={`flex items-center justify-between gap-2 rounded-lg px-4 py-3 ${
-                tier === 'GOLD'
-                  ? 'border border-[#E5B84B]/50 bg-[#1B2330]'
-                  : 'border border-border bg-background/50'
-              }`}>
-                <div className="flex items-center gap-2">
-                  <i className="h-2.5 w-2.5 rounded-full bg-[#E5B84B]" />
-                  <span className={`text-sm font-semibold ${tier === 'GOLD' ? 'text-foreground' : 'text-muted-foreground'}`}>Gold</span>
-                  <span className="font-mono text-xs text-[#E5B84B]">×1.5</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className={`font-mono text-xs ${tier === 'GOLD' ? 'text-foreground' : 'text-muted-foreground'}`}>1,500+ pts</span>
-                  {tier === 'GOLD' && (
-                    <span className="rounded bg-[#212A3A] px-2 py-1 text-[10px] font-medium text-[#E5B84B]">Active</span>
-                  )}
-                </div>
-              </div>
+              ))}
             </div>
           </>
         )}
@@ -264,7 +248,7 @@ export function LoyaltyCard({
                       }`}
                     >
                       <span className="font-mono text-sm font-semibold tabular-nums text-foreground">
-                        €{offer.valueEur}
+                        {formatTnd(offer.valueTnd)}
                       </span>
                       <span className="font-mono text-[11px] tabular-nums text-[#C5D0DF]">
                         {offer.pointsCost.toLocaleString()} pts
@@ -372,7 +356,7 @@ function CouponRow({
         </div>
       </div>
       <span className="shrink-0 font-mono text-sm font-semibold tabular-nums text-foreground">
-        €{coupon.valueEur}
+        {formatTnd(coupon.valueTnd)}
       </span>
     </li>
   );

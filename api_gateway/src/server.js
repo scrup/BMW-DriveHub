@@ -103,7 +103,10 @@ const userManagementProxy = createServiceProxy(
 app.use('/api/campaigns', requireIdentity, requireAdmin, rustServiceProxy);
 app.use('/api/admin/users', requireIdentity, requireAdmin, userManagementProxy);
 app.post('/api/users/:clientId/onboarding', requireIdentity, rustServiceProxy);
+app.get('/api/users/:clientId/loyalty-account', requireIdentity, rustServiceProxy);
+app.delete('/api/users/:clientId/loyalty-account', requireIdentity, requireAdmin, rustServiceProxy);
 app.use('/api/users/:clientId/coupons', requireIdentity, rustServiceProxy);
+app.use('/api/users/:clientId/notifications', requireIdentity, rustServiceProxy);
 
 app.use((_req, res) => res.status(404).json({ message: 'Gateway route not found' }));
 

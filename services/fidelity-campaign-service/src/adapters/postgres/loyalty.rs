@@ -53,8 +53,9 @@ impl PgCouponRepository {
 impl CouponRepository for PgCouponRepository {
     async fn ensure_account(&self, client_id: Uuid) -> Result<(AccountProfile, bool), anyhow::Error> {
         let inserted = sqlx::query(
-            r#"INSERT INTO compte_fidelite (id, client_id)
-               VALUES ($1, $2)
+            r#"INSERT INTO compte_fidelite
+                   (id, client_id, solde_points, cumul_points_gagnes, niveau, date_creation, date_mise_a_jour)
+               VALUES ($1, $2, 0, 0, 'BRONZE', now(), now())
                ON CONFLICT (client_id) DO NOTHING"#,
         )
         .bind(Uuid::new_v4())
@@ -64,7 +65,7 @@ impl CouponRepository for PgCouponRepository {
         .rows_affected() == 1;
 
         let row = sqlx::query(
-            r#"SELECT id, client_id, solde_points, niveau
+            r#"SELECT id, client_id, solde_points, cumul_points_gagnes, niveau
                FROM compte_fidelite WHERE client_id = $1"#,
         )
         .bind(client_id)
@@ -75,8 +76,55 @@ impl CouponRepository for PgCouponRepository {
             id: row.try_get("id")?,
             client_id: row.try_get("client_id")?,
             balance: row.try_get("solde_points")?,
+            lifetime_points: row.try_get("cumul_points_gagnes")?,
             tier: row.try_get("niveau")?,
         }, inserted))
+    }
+
+    async fn delete_account(&self, client_id: Uuid) -> Result<bool, anyhow::Error> {
+        let mut tx = self.pool.begin().await?;
+        let account_id = sqlx::query_scalar::<_, Uuid>(
+            "SELECT id FROM compte_fidelite WHERE client_id = $1 FOR UPDATE",
+        )
+        .bind(client_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+
+        let Some(account_id) = account_id else {
+            tx.rollback().await?;
+            return Ok(false);
+        };
+
+        sqlx::query("DELETE FROM attribution_offre WHERE compte_id = $1")
+            .bind(account_id)
+            .execute(&mut *tx)
+            .await?;
+
+        // Clear self-references before removing the account's point ledger.
+        sqlx::query(
+            r#"UPDATE transaction_points
+               SET transaction_origine_id = NULL
+               WHERE transaction_origine_id IN (
+                   SELECT id FROM transaction_points WHERE compte_id = $1
+               )"#,
+        )
+        .bind(account_id)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query("DELETE FROM transaction_points WHERE compte_id = $1")
+            .bind(account_id)
+            .execute(&mut *tx)
+            .await?;
+
+        let deleted = sqlx::query("DELETE FROM compte_fidelite WHERE id = $1")
+            .bind(account_id)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected()
+            == 1;
+
+        tx.commit().await?;
+        Ok(deleted)
     }
 
     async fn list_for_client(&self, client_id: Uuid) -> Result<Vec<CouponView>, anyhow::Error> {
@@ -95,7 +143,7 @@ impl CouponRepository for PgCouponRepository {
                     ELSE 'SERVICE'
                 END AS "category!: String",
                 o.cout_en_points AS "points_cost!: i64",
-                COALESCE(o.valeur_remise, o.cout_en_points * 0.02)::double precision AS "value_eur!: f64",
+                COALESCE(o.valeur_remise, o.cout_en_points * 0.02)::double precision AS "value_tnd!: f64",
                 CASE a.statut
                     WHEN 'ATTRIBUEE' THEN 'ACTIVE'
                     WHEN 'UTILISEE'  THEN 'USED'
@@ -121,7 +169,7 @@ impl CouponRepository for PgCouponRepository {
                 label: r.label,
                 category: leak_category(&r.category),
                 points_cost: r.points_cost,
-                value_eur: r.value_eur,
+                value_tnd: r.value_tnd,
                 status: leak_status(&r.status),
                 issued_at: r.issued_at,
                 expires_at: r.expires_at,
@@ -184,7 +232,7 @@ impl CouponRepository for PgCouponRepository {
             name: offer_row.nom.clone(),
             kind: OfferKind::from_db(&offer_row.r#type),
             points_cost: offer_row.cout_en_points,
-            value_eur: offer_row.valeur_remise,
+            value_tnd: offer_row.valeur_remise,
             min_tier: offer_row.niveau_minimum.as_deref().and_then(Tier::from_db),
             quota_max: offer_row.quota_maximum,
             quota_used: offer_row.quota_utilise,
@@ -265,14 +313,14 @@ impl CouponRepository for PgCouponRepository {
 
         tx.commit().await?;
 
-        let value_eur = offer.effective_value_eur();
+        let value_tnd = offer.effective_value_tnd();
         Ok(CouponView {
             id: attribution_id,
             code,
             label: offer.name,
             category: category_from_kind(offer.kind),
             points_cost: offer.points_cost,
-            value_eur,
+            value_tnd,
             status: "ACTIVE",
             issued_at: now,
             expires_at,

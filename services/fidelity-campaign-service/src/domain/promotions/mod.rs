@@ -39,7 +39,7 @@ pub struct Offer {
     pub name: String,
     pub kind: OfferKind, // maps to offre.type
     pub points_cost: i64,
-    pub value_eur: Option<f64>, // offre.valeur_remise
+    pub value_tnd: Option<f64>, // offre.valeur_remise
     pub min_tier: Option<Tier>,
     pub quota_max: Option<i32>,
     pub quota_used: i32,
@@ -74,9 +74,9 @@ impl Offer {
     pub fn quota_exhausted(&self) -> bool {
         matches!(self.quota_max, Some(max) if self.quota_used >= max)
     }
-    /// Falls back to 1 pt = €0.02 when the offer has no explicit discount value.
-    pub fn effective_value_eur(&self) -> f64 {
-        self.value_eur
+    /// Falls back to 1 pt = 0.02 TND when the offer has no explicit discount value.
+    pub fn effective_value_tnd(&self) -> f64 {
+        self.value_tnd
             .unwrap_or_else(|| self.points_cost as f64 * 0.02)
     }
 }

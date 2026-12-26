@@ -9,6 +9,14 @@ export function useLoyaltyCoupons(userId: string) {
   });
 }
 
+export function useLoyaltyAccount(userId: string, enabled = true) {
+  return useQuery({
+    queryKey: ['loyalty-account', userId],
+    queryFn: () => loyaltyCouponService.account(userId),
+    enabled: Boolean(userId) && enabled,
+  });
+}
+
 export function useRedeemCoupon() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -16,6 +24,7 @@ export function useRedeemCoupon() {
       loyaltyCouponService.redeem(userId, offerId),
     onSuccess: (_coupon, vars) => {
       void queryClient.invalidateQueries({ queryKey: ['loyalty-coupons', vars.userId] });
+      void queryClient.invalidateQueries({ queryKey: ['loyalty-account', vars.userId] });
       void queryClient.invalidateQueries({ queryKey: ['user-profile', vars.userId] });
     },
   });

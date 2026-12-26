@@ -26,7 +26,7 @@ pub struct CouponView {
     pub label: String,
     pub category: &'static str,     // "SERVICE" | "ACCESSORY" | "EXPERIENCE"
     pub points_cost: i64,
-    pub value_eur: f64,
+    pub value_tnd: f64,
     pub status: &'static str,       // "ACTIVE" | "USED" | "EXPIRED"
     pub issued_at: DateTime<Utc>,
     pub expires_at: DateTime<Utc>,

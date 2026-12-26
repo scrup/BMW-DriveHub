@@ -1,7 +1,7 @@
 import type { CouponOffer } from '@/src/types/loyalty';
 
 /**
- * Points are a liability budgeted at earn time: 100 pts = 2% → 1 pt = €0.02.
+ * Points are a liability budgeted at earn time: 100 points equal 2 TND; 1 point equals 0.02 TND.
  * Coupons are points withdrawals priced to match the earned liability.
  * One coupon per transaction (no quantity / bundle options).
  */
@@ -9,33 +9,33 @@ export const COUPON_CATALOG: readonly CouponOffer[] = [
   {
     id: '20000000-0000-0000-0000-000000000001',
     category: 'SERVICE',
-    label: '€10 Service Voucher',
+    label: '10 TND Service Voucher',
     description: 'Applied to any workshop intervention or inspection.',
     pointsCost: 500,
-    valueEur: 10,
+    valueTnd: 10,
   },
   {
     id: '20000000-0000-0000-0000-000000000002',
     category: 'SERVICE',
-    label: '€20 Service Voucher',
+    label: '20 TND Service Voucher',
     description: 'Applied to any workshop intervention or inspection.',
     pointsCost: 1000,
-    valueEur: 20,
+    valueTnd: 20,
   },
   {
     id: '20000000-0000-0000-0000-000000000003',
     category: 'SERVICE',
-    label: '€50 Service Voucher',
+    label: '50 TND Service Voucher',
     description: 'Applied to any workshop intervention or inspection.',
     pointsCost: 2500,
-    valueEur: 50,
+    valueTnd: 50,
   },
   {
     id: '20000000-0000-0000-0000-000000000004',
     category: 'ACCESSORY',
-    label: '€100 Accessory Voucher',
+    label: '100 TND Accessory Voucher',
     description: 'Redeemable on Genuine BMW Accessories.',
     pointsCost: 5000,
-    valueEur: 100,
+    valueTnd: 100,
   },
 ] as const;

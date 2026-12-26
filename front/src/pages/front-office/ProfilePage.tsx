@@ -1,56 +1,68 @@
 import { useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { Award, Bookmark, LogOut, Plus, Trash2, Wrench } from 'lucide-react';
+import { Award, Bookmark, LogOut, Pencil, Plus, Save, Trash2, Wrench, X } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useAuth } from '@/src/app/providers/AuthProvider';
+import { keycloak } from '@/src/services/keycloak';
+import { keycloakAccountService } from '@/src/services/keycloakAccountService';
 import { Avatar } from '@/src/components/atoms/Avatar';
 import { Badge } from '@/src/components/atoms/Badge';
 import { Button } from '@/src/components/atoms/Button';
-import { Input } from '@/src/components/atoms/Input';
-import { Select } from '@/src/components/atoms/Select';
 import { VehicleImage } from '@/src/components/atoms/VehicleImage';
 import { ErrorState, TableSkeleton } from '@/src/components/molecules/DataState';
-import { FormField } from '@/src/components/molecules/FormField';
-import { BMW_SHOWROOM_CENTERS } from '@/src/data/preview/bmwPreviewData';
 import { MaintenanceFormDialog } from '@/src/features/maintenance/MaintenanceFormDialog';
 import { useCreateMaintenance, useMaintenance } from '@/src/hooks/useMaintenance';
 import {
   useRemoveFromVirtualGarage,
-  useUpdateUserProfile,
   useUserProfile,
 } from '@/src/hooks/useUsers';
 import { useVehicles } from '@/src/hooks/useVehicles';
-import {
-  userProfileFormSchema,
-  type UserProfileFormValues,
-} from '@/src/schemas/userSchema';
 import type { MaintenancePayload } from '@/src/types/maintenance';
 import { extractApiErrorMessage } from '@/src/utils/apiError';
 import { formatCurrency, formatDate, formatEnumLabel } from '@/src/utils/formatters';
 import { LoyaltyCard } from '@/src/components/organisms/LoyaltyCouponSection';
 
 export function ProfilePage() {
-  const { user, logout } = useAuth();
+  const { user, logout, isPreviewSession } = useAuth();
   const navigate = useNavigate();
   const userId = user?.id ?? '11111111-1111-1111-1111-111111111111';
-  const LIFETIME_POINTS = 1120;
-  const [availablePoints, setAvailablePoints] = useState<number>(() => {
-  const stored = localStorage.getItem('bmw-loyalty-available-points');
-  return stored ? parseInt(stored, 10) : 840;
-});
-
-const handlePointsRedeemed = (cost: number) => {
-  setAvailablePoints((prev) => {
-    const next = Math.max(0, prev - cost);
-    localStorage.setItem('bmw-loyalty-available-points', String(next));
-    return next;
-  });
-};
   const [maintenanceModalOpen, setMaintenanceModalOpen] = useState(false);
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileDraft, setProfileDraft] = useState({
+    username: '',
+    firstName: '',
+    lastName: '',
+    email: '',
+  });
 
-  const { data: profile, isLoading, isError, error, refetch } = useUserProfile(userId);
+  const previewProfile = useUserProfile(isPreviewSession ? userId : undefined);
+  const keycloakProfile = useQuery({
+    queryKey: ['keycloak-account-profile', user?.id],
+    queryFn: async () => {
+      await keycloak.updateToken(30);
+      return keycloak.loadUserProfile();
+    },
+    enabled: Boolean(user && !isPreviewSession),
+  });
+  const profile = previewProfile.data;
+  const isProfileLoading = isPreviewSession ? previewProfile.isLoading : keycloakProfile.isLoading;
+  const isProfileError = isPreviewSession ? previewProfile.isError : keycloakProfile.isError;
+  const profileError = isPreviewSession ? previewProfile.error : keycloakProfile.error;
+  const refetchProfile = isPreviewSession ? previewProfile.refetch : keycloakProfile.refetch;
+
+  useEffect(() => {
+    if (keycloakProfile.data) {
+      setProfileDraft({
+        username: keycloakProfile.data.username ?? '',
+        firstName: keycloakProfile.data.firstName ?? '',
+        lastName: keycloakProfile.data.lastName ?? '',
+        email: keycloakProfile.data.email ?? '',
+      });
+    }
+  }, [keycloakProfile.data]);
   const { data: maintenanceData } = useMaintenance({
     userId: user?.role === 'ADMIN' ? undefined : userId,
     page: 1,
@@ -58,68 +70,8 @@ const handlePointsRedeemed = (cost: number) => {
   });
   const { data: vehiclesData } = useVehicles({ page: 1, pageSize: 25 });
 
-  const updateProfile = useUpdateUserProfile();
   const removeFromGarage = useRemoveFromVirtualGarage();
   const createMaintenance = useCreateMaintenance();
-
-  const {
-    register,
-    handleSubmit,
-    reset,
-    formState: { errors },
-  } = useForm<UserProfileFormValues>({
-    resolver: zodResolver(userProfileFormSchema),
-  });
-
-  useEffect(() => {
-    if (profile) {
-      reset({
-        firstName: profile.firstName,
-        lastName: profile.lastName,
-        email: profile.email,
-        phone: profile.phone,
-        address: profile.address,
-        city: profile.city,
-        postalCode: profile.postalCode,
-        country: profile.country,
-        driverLicenseNumber: profile.driverLicenseNumber,
-        preferredShowroom: profile.preferences.preferredShowroom,
-        preferredPowertrain: profile.preferences.preferredPowertrain,
-        receiveEventInvites: profile.preferences.receiveEventInvites,
-        receiveServiceAlerts: profile.preferences.receiveServiceAlerts,
-        language: profile.preferences.language,
-      });
-    }
-  }, [profile, reset]);
-
-  const onSaveProfile = async (values: UserProfileFormValues) => {
-    try {
-      await updateProfile.mutateAsync({
-        userId,
-        payload: {
-          firstName: values.firstName,
-          lastName: values.lastName,
-          email: values.email,
-          phone: values.phone,
-          address: values.address,
-          city: values.city,
-          postalCode: values.postalCode,
-          country: values.country,
-          driverLicenseNumber: values.driverLicenseNumber,
-          preferences: {
-            preferredShowroom: values.preferredShowroom,
-            preferredPowertrain: values.preferredPowertrain,
-            receiveEventInvites: values.receiveEventInvites,
-            receiveServiceAlerts: values.receiveServiceAlerts,
-            language: values.language,
-          },
-        },
-      });
-      toast.success('Profile and preferences saved in User Service.');
-    } catch (err) {
-      toast.error(extractApiErrorMessage(err));
-    }
-  };
 
   const handleRemoveGarageItem = async (itemId: string) => {
     try {
@@ -145,8 +97,27 @@ const handlePointsRedeemed = (cost: number) => {
     navigate('/login');
   };
 
+  const saveKeycloakProfile = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setSavingProfile(true);
+    try {
+      await keycloakAccountService.updateProfile(profileDraft);
+      await keycloakProfile.refetch();
+      setEditingProfile(false);
+      toast.success('Profile updated.');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not update your profile.');
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const firstName = isPreviewSession ? profile?.firstName : keycloakProfile.data?.firstName;
+  const lastName = isPreviewSession ? profile?.lastName : keycloakProfile.data?.lastName;
+  const email = isPreviewSession ? profile?.email : keycloakProfile.data?.email;
+  const username = isPreviewSession ? undefined : keycloakProfile.data?.username;
   const initials = user
-    ? `${user.firstName.charAt(0)}${user.lastName.charAt(0)}`.toUpperCase()
+    ? `${(firstName ?? user.firstName).charAt(0)}${(lastName ?? user.lastName).charAt(0)}`.toUpperCase()
     : 'LW';
 
   return (
@@ -157,33 +128,43 @@ const handlePointsRedeemed = (cost: number) => {
           <div>
             <p className="text-xs font-medium text-[#1C69D4]">User Service · Personal Workspace</p>
             <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-              {profile ? `${profile.firstName} ${profile.lastName}` : 'Virtual Garage & Profile'}
+              {[firstName, lastName].filter(Boolean).join(' ') || 'Virtual Garage & Profile'}
             </h1>
             <p className="text-sm text-muted-foreground">
-              {profile?.email} · {profile?.preferences.preferredShowroom}
+              {email || user?.email}
             </p>
           </div>
         </div>
 
-        <Button type="button" variant="outline" onClick={() => void handleSignOut()}>
-          <LogOut className="h-4 w-4" aria-hidden="true" />
-          <span>Sign Out</span>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {!isPreviewSession ? (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setEditingProfile(true);
+                document.getElementById('account-profile')?.scrollIntoView({
+                  behavior: 'smooth',
+                  block: 'start',
+                });
+              }}
+            >
+              <Pencil className="h-4 w-4" aria-hidden="true" />
+              <span>Edit profile</span>
+            </Button>
+          ) : null}
+          <Button type="button" variant="outline" onClick={() => void handleSignOut()}>
+            <LogOut className="h-4 w-4" aria-hidden="true" />
+            <span>Sign Out</span>
+          </Button>
+        </div>
       </div>
 
       {/* Fidelity (Loyalty) Points Section */}
       <LoyaltyCard
-  userId={userId}
-  availablePoints={availablePoints}
-  lifetimePoints={1120}
-  onRedeemed={(cost) => {
-    setAvailablePoints((prev) => {
-      const next = Math.max(0, prev - cost);
-      localStorage.setItem('bmw-loyalty-available-points', String(next));
-      return next;
-    });
-  }}
-/>
+        userId={userId}
+        preview={isPreviewSession}
+      />
       
       {/* Virtual Garage Section */}
       <section className="space-y-5">
@@ -268,104 +249,93 @@ const handlePointsRedeemed = (cost: number) => {
         )}
       </section>
 
-      {/* Profile & Preferences Form + Maintenance History */}
+      {/* Account identity + Maintenance History */}
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-        <div className="rounded-xl border border-border bg-card p-6 lg:col-span-7">
-          <h2 className="mb-5 text-lg font-semibold text-foreground">
-            Personal Information & Preferences
-          </h2>
+        <div id="account-profile" className="scroll-mt-6 rounded-xl border border-border bg-card p-6 lg:col-span-7">
+          <h2 className="mb-2 text-lg font-semibold text-foreground">Account profile</h2>
+          <p className="mb-5 text-sm text-muted-foreground">
+            Profile changes are saved to your Keycloak account.
+          </p>
 
-          {isLoading ? (
-            <TableSkeleton rows={5} />
-          ) : isError ? (
-            <ErrorState message={extractApiErrorMessage(error)} onRetry={() => void refetch()} />
+          {isProfileLoading ? (
+            <TableSkeleton rows={3} />
+          ) : isProfileError ? (
+            <ErrorState
+              message={extractApiErrorMessage(profileError)}
+              onRetry={() => void refetchProfile()}
+            />
           ) : (
-            <form onSubmit={handleSubmit(onSaveProfile)} className="space-y-4">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <FormField id="prof-first" label="First Name" required error={errors.firstName?.message}>
-                  <Input id="prof-first" {...register('firstName')} />
-                </FormField>
-                <FormField id="prof-last" label="Last Name" required error={errors.lastName?.message}>
-                  <Input id="prof-last" {...register('lastName')} />
-                </FormField>
-                <FormField id="prof-email" label="Email" required error={errors.email?.message}>
-                  <Input id="prof-email" type="email" {...register('email')} />
-                </FormField>
-                <FormField id="prof-phone" label="Phone" required error={errors.phone?.message}>
-                  <Input id="prof-phone" {...register('phone')} />
-                </FormField>
-                <FormField id="prof-address" label="Address" required error={errors.address?.message}>
-                  <Input id="prof-address" {...register('address')} />
-                </FormField>
-                <FormField id="prof-city" label="City" required error={errors.city?.message}>
-                  <Input id="prof-city" {...register('city')} />
-                </FormField>
-                <FormField id="prof-postal" label="Postal Code" required error={errors.postalCode?.message}>
-                  <Input id="prof-postal" {...register('postalCode')} />
-                </FormField>
-                <FormField id="prof-country" label="Country" required error={errors.country?.message}>
-                  <Input id="prof-country" {...register('country')} />
-                </FormField>
-                <FormField
-                  id="prof-license"
-                  label="Driver License"
-                  required
-                  error={errors.driverLicenseNumber?.message}
-                >
-                  <Input id="prof-license" {...register('driverLicenseNumber')} />
-                </FormField>
-                <FormField
-                  id="prof-showroom"
-                  label="Preferred Showroom"
-                  required
-                  error={errors.preferredShowroom?.message}
-                >
-                  <Select id="prof-showroom" {...register('preferredShowroom')}>
-                    {BMW_SHOWROOM_CENTERS.map((center) => (
-                      <option key={center} value={center}>
-                        {center}
-                      </option>
-                    ))}
-                  </Select>
-                </FormField>
-                <FormField
-                  id="prof-powertrain"
-                  label="Preferred Powertrain"
-                  required
-                  error={errors.preferredPowertrain?.message}
-                >
-                  <Input id="prof-powertrain" {...register('preferredPowertrain')} />
-                </FormField>
-                <FormField id="prof-lang" label="Preferred Language" required error={errors.language?.message}>
-                  <Input id="prof-lang" {...register('language')} />
-                </FormField>
-              </div>
-
-              <div className="flex flex-wrap gap-6 pt-2 text-xs">
-                <label className="inline-flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    {...register('receiveEventInvites')}
-                    className="h-4 w-4 accent-[#1C69D4]"
-                  />
-                  <span>Receive BMW Event & Exhibition Invitations</span>
-                </label>
-                <label className="inline-flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    {...register('receiveServiceAlerts')}
-                    className="h-4 w-4 accent-[#1C69D4]"
-                  />
-                  <span>Receive Maintenance & Inspection Reminders</span>
-                </label>
-              </div>
-
-              <div className="flex justify-end border-t border-border pt-4">
-                <Button type="submit" disabled={updateProfile.isPending}>
-                  {updateProfile.isPending ? 'Saving...' : 'Save Profile & Preferences'}
-                </Button>
-              </div>
-            </form>
+            editingProfile && !isPreviewSession ? (
+              <form onSubmit={(event) => void saveKeycloakProfile(event)} className="space-y-4">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block space-y-1.5 text-sm">
+                    Username
+                    <input required maxLength={100} autoComplete="username"
+                      className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-[#1C69D4]"
+                      value={profileDraft.username}
+                      onChange={(event) => setProfileDraft((draft) => ({ ...draft, username: event.target.value }))} />
+                  </label>
+                  <label className="block space-y-1.5 text-sm">
+                    Email
+                    <input required type="email" maxLength={255} autoComplete="email"
+                      className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-[#1C69D4]"
+                      value={profileDraft.email}
+                      onChange={(event) => setProfileDraft((draft) => ({ ...draft, email: event.target.value }))} />
+                  </label>
+                  <label className="block space-y-1.5 text-sm">
+                    First name
+                    <input maxLength={100} autoComplete="given-name"
+                      className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-[#1C69D4]"
+                      value={profileDraft.firstName}
+                      onChange={(event) => setProfileDraft((draft) => ({ ...draft, firstName: event.target.value }))} />
+                  </label>
+                  <label className="block space-y-1.5 text-sm">
+                    Last name
+                    <input maxLength={100} autoComplete="family-name"
+                      className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-[#1C69D4]"
+                      value={profileDraft.lastName}
+                      onChange={(event) => setProfileDraft((draft) => ({ ...draft, lastName: event.target.value }))} />
+                  </label>
+                </div>
+                <div className="flex justify-end gap-2 border-t border-border pt-4">
+                  <Button type="button" variant="outline" onClick={() => setEditingProfile(false)}>
+                    <X className="h-4 w-4" /> Cancel
+                  </Button>
+                  <Button type="submit" disabled={savingProfile}>
+                    <Save className="h-4 w-4" /> {savingProfile ? 'Saving…' : 'Save profile'}
+                  </Button>
+                </div>
+              </form>
+            ) : (
+              <dl className="grid gap-4 sm:grid-cols-2">
+                <div className="rounded-lg border border-border bg-background p-4">
+                  <dt className="text-xs text-muted-foreground">First name</dt>
+                  <dd className="mt-1 text-sm font-medium">{firstName || 'Not set'}</dd>
+                </div>
+                <div className="rounded-lg border border-border bg-background p-4">
+                  <dt className="text-xs text-muted-foreground">Last name</dt>
+                  <dd className="mt-1 text-sm font-medium">{lastName || 'Not set'}</dd>
+                </div>
+                {!isPreviewSession ? (
+                  <div className="rounded-lg border border-border bg-background p-4">
+                    <dt className="text-xs text-muted-foreground">Username</dt>
+                    <dd className="mt-1 text-sm font-medium">{username || 'Not set'}</dd>
+                  </div>
+                ) : null}
+                <div className="rounded-lg border border-border bg-background p-4">
+                  <dt className="text-xs text-muted-foreground">Email</dt>
+                  <dd className="mt-1 text-sm font-medium">{email || 'Not set'}</dd>
+                </div>
+                {!isPreviewSession ? (
+                  <div className="rounded-lg border border-border bg-background p-4">
+                    <dt className="text-xs text-muted-foreground">Email verified</dt>
+                    <dd className="mt-1 text-sm font-medium">
+                      {keycloakProfile.data?.emailVerified ? 'Yes' : 'No'}
+                    </dd>
+                  </div>
+                ) : null}
+              </dl>
+            )
           )}
         </div>
 

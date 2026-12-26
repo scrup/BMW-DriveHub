@@ -12,6 +12,16 @@ pub struct EnsureAccount {
     pub coupons: Arc<dyn CouponRepository>,
 }
 
+pub struct DeleteAccount {
+    pub coupons: Arc<dyn CouponRepository>,
+}
+
+impl DeleteAccount {
+    pub async fn execute(&self, client_id: Uuid) -> Result<bool, anyhow::Error> {
+        self.coupons.delete_account(client_id).await
+    }
+}
+
 impl EnsureAccount {
     pub async fn execute(&self, client_id: Uuid) -> Result<(AccountProfile, bool), anyhow::Error> {
         self.coupons.ensure_account(client_id).await

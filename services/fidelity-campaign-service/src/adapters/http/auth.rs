@@ -31,6 +31,34 @@ pub fn authorize_coupon_client(
     Ok(())
 }
 
+/// A client may provision only its own account. An authenticated ADMIN may
+/// provision an account for a newly-created user from the back office.
+pub fn authorize_account_onboarding(
+    headers: &HeaderMap,
+    requested_client_id: Uuid,
+) -> Result<(), StatusCode> {
+    authorize_gateway(headers)?;
+
+    let role = headers
+        .get(ROLE_HEADER)
+        .and_then(|value| value.to_str().ok());
+    if role == Some("ADMIN") {
+        return Ok(());
+    }
+
+    let asserted_client_id = headers
+        .get(CLIENT_ID_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| Uuid::parse_str(value).ok())
+        .ok_or(StatusCode::UNAUTHORIZED)?;
+
+    if asserted_client_id != requested_client_id {
+        return Err(StatusCode::FORBIDDEN);
+    }
+
+    Ok(())
+}
+
 /// Allows campaign administration only when the trusted gateway asserts ADMIN.
 pub fn authorize_admin(headers: &HeaderMap) -> Result<(), StatusCode> {
     authorize_gateway(headers)?;

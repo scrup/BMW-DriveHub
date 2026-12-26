@@ -25,6 +25,7 @@ export const userService = {
 
   async createKeycloakUser(input: KeycloakUserInput): Promise<KeycloakUser> {
     const response = await httpClient.post<KeycloakUser>(API_ENDPOINTS.KEYCLOAK_ADMIN.USERS, input);
+    await httpClient.post(`/api/users/${encodeURIComponent(response.data.id)}/onboarding`);
     return response.data;
   },
 
@@ -37,6 +38,7 @@ export const userService = {
   },
 
   async deleteKeycloakUser(id: string): Promise<void> {
+    await httpClient.delete(`/api/users/${encodeURIComponent(id)}/loyalty-account`);
     await httpClient.delete(`${API_ENDPOINTS.KEYCLOAK_ADMIN.USERS}/${encodeURIComponent(id)}`);
   },
 
