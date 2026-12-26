@@ -101,7 +101,7 @@ const userManagementProxy = createServiceProxy(
 );
 
 app.use('/api/campaigns', requireIdentity, requireAdmin, rustServiceProxy);
-app.get('/api/admin/users', requireIdentity, requireAdmin, userManagementProxy);
+app.use('/api/admin/users', requireIdentity, requireAdmin, userManagementProxy);
 app.post('/api/users/:clientId/onboarding', requireIdentity, rustServiceProxy);
 app.use('/api/users/:clientId/coupons', requireIdentity, rustServiceProxy);
 

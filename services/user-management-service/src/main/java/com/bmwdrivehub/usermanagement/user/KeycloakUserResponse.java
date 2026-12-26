@@ -10,6 +10,7 @@ public record KeycloakUserResponse(
         String lastName,
         String email,
         Boolean enabled,
+        String role,
         Boolean emailVerified,
         Long createdTimestamp) {
 }

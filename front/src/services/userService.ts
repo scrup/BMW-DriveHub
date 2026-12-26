@@ -8,6 +8,7 @@ import type {
   UserFilterParams,
   KeycloakUser,
   KeycloakUserFilterParams,
+  KeycloakUserInput,
   UserProfile,
   UserProfilePayload,
   VirtualGaragePayload,
@@ -20,6 +21,23 @@ export const userService = {
       { params }
     );
     return response.data;
+  },
+
+  async createKeycloakUser(input: KeycloakUserInput): Promise<KeycloakUser> {
+    const response = await httpClient.post<KeycloakUser>(API_ENDPOINTS.KEYCLOAK_ADMIN.USERS, input);
+    return response.data;
+  },
+
+  async updateKeycloakUser(id: string, input: KeycloakUserInput): Promise<KeycloakUser> {
+    const response = await httpClient.put<KeycloakUser>(
+      `${API_ENDPOINTS.KEYCLOAK_ADMIN.USERS}/${encodeURIComponent(id)}`,
+      input
+    );
+    return response.data;
+  },
+
+  async deleteKeycloakUser(id: string): Promise<void> {
+    await httpClient.delete(`${API_ENDPOINTS.KEYCLOAK_ADMIN.USERS}/${encodeURIComponent(id)}`);
   },
 
   async list(params: UserFilterParams = {}): Promise<PaginatedResponse<UserProfile>> {

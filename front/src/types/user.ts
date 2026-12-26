@@ -80,9 +80,21 @@ export interface KeycloakUser {
   lastName?: string;
   email?: string;
   enabled: boolean;
+  role: UserRole;
   emailVerified?: boolean;
   createdTimestamp?: number;
 }
+
+export interface KeycloakUserInput {
+  username: string;
+  firstName?: string;
+  lastName?: string;
+  email?: string;
+  enabled: boolean;
+  role: UserRole;
+  password?: string;
+}
+
 
 export interface KeycloakUserFilterParams {
   search?: string;

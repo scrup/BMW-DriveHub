@@ -4,6 +4,7 @@ import type { UserRole } from '@/src/types/auth';
 import type {
   UserFilterParams,
   KeycloakUserFilterParams,
+  KeycloakUserInput,
   UserProfilePayload,
   VirtualGaragePayload,
 } from '@/src/types/user';
@@ -26,6 +27,45 @@ export function useKeycloakUsers(params: KeycloakUserFilterParams = {}) {
   return useQuery({
     queryKey: USER_QUERY_KEYS.keycloakList(params),
     queryFn: () => userService.listKeycloakUsers(params),
+  });
+}
+
+export function useCreateKeycloakUser() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: KeycloakUserInput) => userService.createKeycloakUser(input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: USER_QUERY_KEYS.keycloakList({}) });
+      void queryClient.invalidateQueries({ queryKey: USER_QUERY_KEYS.all });
+    },
+    onError: () => {
+      // A Keycloak workflow can persist the account before a later role/password step fails.
+      void queryClient.invalidateQueries({ queryKey: USER_QUERY_KEYS.all });
+    },
+  });
+}
+
+export function useUpdateKeycloakUser() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: KeycloakUserInput }) =>
+      userService.updateKeycloakUser(id, input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: USER_QUERY_KEYS.all });
+    },
+    onError: () => {
+      void queryClient.invalidateQueries({ queryKey: USER_QUERY_KEYS.all });
+    },
+  });
+}
+
+export function useDeleteKeycloakUser() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => userService.deleteKeycloakUser(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: USER_QUERY_KEYS.all });
+    },
   });
 }
 

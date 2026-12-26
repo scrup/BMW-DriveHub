@@ -49,6 +49,11 @@ class KeycloakUserServiceTest {
                                 + "\"enabled\":true,\"emailVerified\":false,\"createdTimestamp\":1234,"
                                 + "\"attributes\":{\"internal\":\"not-returned\"}}]",
                         MediaType.APPLICATION_JSON));
+        server.expect(requestTo(
+                        "http://keycloak.test/admin/realms/car-platform/users/user-1/role-mappings/realm"))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header("Authorization", "Bearer service-account-token"))
+                .andRespond(withSuccess("[]", MediaType.APPLICATION_JSON));
 
         List<KeycloakUserResponse> users = service.listUsers("driver", 0, 10);
 
@@ -59,6 +64,7 @@ class KeycloakUserServiceTest {
                 "Driver",
                 "driver@example.test",
                 true,
+                "CUSTOMER",
                 false,
                 1234L));
         server.verify();
