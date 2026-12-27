@@ -12,7 +12,8 @@ import { Button } from '@/src/components/atoms/Button';
 import { Input } from '@/src/components/atoms/Input';
 import { Select } from '@/src/components/atoms/Select';
 import { FormField } from '@/src/components/molecules/FormField';
-import { BMW_SHOWROOM_CENTERS } from '@/src/data/preview/bmwPreviewData';
+import { useCategories, useDealerships } from '@/src/hooks/useVehicles';
+import { categoryCode } from '@/src/services/vehicleService';
 import { vehicleFormSchema, type VehicleFormValues } from '@/src/schemas/vehicleSchema';
 import {
   BodyStyle,
@@ -32,33 +33,20 @@ interface VehicleFormDialogProps {
 }
 
 const DEFAULT_VALUES: VehicleFormValues = {
-  vin: '',
-  series: '5 Series',
-  model: 'BMW i5 eDrive40',
-  trim: 'M Sport Sedan',
-  year: 2026,
-  price: 76500,
-  fuelType: FuelType.ELECTRIC,
-  bodyStyle: BodyStyle.SEDAN,
-  status: VehicleStatus.AVAILABLE,
-  stockQuantity: 3,
-  mileageKm: 10,
-  locationCenter: BMW_SHOWROOM_CENTERS[0],
-  featured: false,
-  isNewArrival: true,
-  imageUrl: '/src/assets/images/bmw_touring_i5_1795771472804.jpg',
-  description: 'All-electric executive sports sedan engineered with precision agility.',
-  engine: 'BMW eDrive Synchronous Motor',
-  horsepower: 340,
-  torqueNm: 430,
-  acceleration0To100: '6.0 s',
-  topSpeedKmh: 193,
-  transmission: 'Single-Speed Direct Drive',
-  drivetrain: 'Rear-Wheel Drive',
-  rangeOrConsumption: '582 km WLTP',
-  exteriorColor: 'Skyscraper Grey Metallic',
-  interiorTrim: 'Veganza Black',
+  vin: '', series: '', model: '', trim: '', year: new Date().getFullYear(),
+  price: 0, fuelType: FuelType.ELECTRIC, bodyStyle: BodyStyle.SEDAN,
+  status: VehicleStatus.AVAILABLE, mileageKm: 0, locationCenter: '',
+  featured: false, isNewArrival: true, imageUrl: '', description: '',
+  engine: '', horsepower: 0, torqueNm: 0, acceleration0To100: '', topSpeedKmh: 0,
+  transmission: '', drivetrain: '', rangeOrConsumption: '', exteriorColor: '', interiorTrim: '',
 };
+
+const specificationFields = [
+  ['engine', 'Engine / Motor'], ['torqueNm', 'Torque (Nm)'], ['acceleration0To100', '0–100 km/h (with unit)'],
+  ['topSpeedKmh', 'Top speed (km/h)'], ['transmission', 'Transmission'], ['drivetrain', 'Drivetrain'],
+  ['rangeOrConsumption', 'Range or consumption'], ['exteriorColor', 'Exterior color'],
+  ['interiorTrim', 'Interior trim'], ['imageUrl', 'Image URL or asset path'],
+] as const;
 
 export function VehicleFormDialog({
   open,
@@ -67,6 +55,13 @@ export function VehicleFormDialog({
   onSubmitPayload,
   isSubmitting,
 }: VehicleFormDialogProps) {
+  const categories = useCategories(open);
+  const dealers = useDealerships(open);
+  const bodies = Object.values(BodyStyle).filter(body =>
+    categories.data?.some(category => categoryCode(category.name) === body));
+  const firstBody = bodies[0];
+  const firstDealer = dealers.data?.[0]?.name;
+  const ready = Boolean(firstBody && firstDealer);
   const {
     register,
     handleSubmit,
@@ -89,7 +84,6 @@ export function VehicleFormDialog({
         fuelType: editingVehicle.fuelType,
         bodyStyle: editingVehicle.bodyStyle,
         status: editingVehicle.status,
-        stockQuantity: editingVehicle.stockQuantity,
         mileageKm: editingVehicle.mileageKm,
         locationCenter: editingVehicle.locationCenter,
         featured: editingVehicle.featured,
@@ -108,9 +102,9 @@ export function VehicleFormDialog({
         interiorTrim: editingVehicle.specifications.interiorTrim,
       });
     } else {
-      reset(DEFAULT_VALUES);
+      reset({ ...DEFAULT_VALUES, bodyStyle: firstBody ?? DEFAULT_VALUES.bodyStyle, locationCenter: firstDealer ?? '' });
     }
-  }, [editingVehicle, open, reset]);
+  }, [editingVehicle, open, reset, firstBody, firstDealer]);
 
   const handleValidSubmit = async (values: VehicleFormValues) => {
     const payload: VehiclePayload = {
@@ -123,7 +117,7 @@ export function VehicleFormDialog({
       fuelType: values.fuelType,
       bodyStyle: values.bodyStyle,
       status: values.status,
-      stockQuantity: values.stockQuantity,
+      stockQuantity: editingVehicle?.stockQuantity ?? (values.status === VehicleStatus.AVAILABLE ? 1 : 0),
       mileageKm: values.mileageKm,
       locationCenter: values.locationCenter,
       featured: values.featured,
@@ -154,10 +148,15 @@ export function VehicleFormDialog({
             {editingVehicle ? `Edit ${editingVehicle.model}` : 'Add BMW Vehicle'}
           </DialogTitle>
           <DialogDescription>
-            Submit technical specifications, showroom pricing, and stock quantity to Vehicle Service.
+            One VIN represents one physical vehicle. Available stock is calculated automatically.
           </DialogDescription>
         </DialogHeader>
 
+        {categories.isError || dealers.isError ? (
+          <p role="alert">Unable to load catalogue settings. Check the Vehicle Catalogue connection.</p>
+        ) : !ready && !categories.isLoading && !dealers.isLoading ? (
+          <p role="alert">Add a body style and a showroom in Catalog settings first.</p>
+        ) : null}
         <form onSubmit={handleSubmit(handleValidSubmit)} className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <FormField id="veh-vin" label="VIN" required error={errors.vin?.message}>
@@ -181,15 +180,11 @@ export function VehicleFormDialog({
             </FormField>
 
             <FormField id="veh-price" label="Price (EUR)" required error={errors.price?.message}>
-              <Input id="veh-price" type="number" {...register('price', { valueAsNumber: true })} />
+              <Input id="veh-price" step="0.01" min="0.01" type="number" {...register('price', { valueAsNumber: true })} />
             </FormField>
 
-            <FormField id="veh-stock" label="Stock Quantity" required error={errors.stockQuantity?.message}>
-              <Input
-                id="veh-stock"
-                type="number"
-                {...register('stockQuantity', { valueAsNumber: true })}
-              />
+            <FormField id="veh-mileage" label="Mileage (km)" required error={errors.mileageKm?.message}>
+              <Input id="veh-mileage" type="number" min="0" {...register('mileageKm', { valueAsNumber: true })} />
             </FormField>
 
             <FormField id="veh-fuel" label="Powertrain" required error={errors.fuelType?.message}>
@@ -204,7 +199,7 @@ export function VehicleFormDialog({
 
             <FormField id="veh-body" label="Body Style" required error={errors.bodyStyle?.message}>
               <Select id="veh-body" {...register('bodyStyle')}>
-                {Object.values(BodyStyle).map((body) => (
+                {bodies.map((body) => (
                   <option key={body} value={body}>
                     {formatEnumLabel(body)}
                   </option>
@@ -228,8 +223,8 @@ export function VehicleFormDialog({
               required
               error={errors.locationCenter?.message}
             >
-              <Select id="veh-center" {...register('locationCenter')}>
-                {BMW_SHOWROOM_CENTERS.map((center) => (
+              <Select id="veh-center" disabled={Boolean(editingVehicle)} {...register('locationCenter')}>
+                {(dealers.data ?? []).map(({ name: center }) => (
                   <option key={center} value={center}>
                     {center}
                   </option>
@@ -240,6 +235,15 @@ export function VehicleFormDialog({
             <FormField id="veh-hp" label="Horsepower (hp)" required error={errors.horsepower?.message}>
               <Input id="veh-hp" type="number" {...register('horsepower', { valueAsNumber: true })} />
             </FormField>
+            {specificationFields.map(([field, label]) => {
+              const numeric = field === 'torqueNm' || field === 'topSpeedKmh';
+              return (
+                <FormField key={field} id={'veh-' + field} label={label} required error={errors[field]?.message}>
+                  <Input id={'veh-' + field} type={numeric ? 'number' : 'text'}
+                    {...register(field, { valueAsNumber: numeric })} />
+                </FormField>
+              );
+            })}
           </div>
 
           <FormField id="veh-desc" label="Description" required error={errors.description?.message}>
@@ -270,7 +274,7 @@ export function VehicleFormDialog({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={isSubmitting}>
+            <Button type="submit" disabled={isSubmitting || !ready}>
               {isSubmitting ? 'Saving...' : editingVehicle ? 'Update Vehicle' : 'Create Vehicle'}
             </Button>
           </div>

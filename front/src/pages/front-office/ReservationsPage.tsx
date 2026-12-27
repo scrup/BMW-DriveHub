@@ -18,7 +18,7 @@ import {
   useSimulatedPayment,
   useUpdateReservationOrder,
 } from '@/src/hooks/useReservations';
-import { useVehicles } from '@/src/hooks/useVehicles';
+import { useVehicleChoices } from '@/src/hooks/useVehicles';
 import type {
   ReservationOrderFormValues,
   SimulatedPaymentFormValues,
@@ -39,7 +39,7 @@ export function ReservationsPage() {
     page: 1,
     pageSize: 20,
   });
-  const { data: vehiclesData } = useVehicles({ page: 1, pageSize: 25 });
+  const { data: vehiclesData } = useVehicleChoices();
 
   const createOrder = useCreateReservationOrder();
   const updateOrder = useUpdateReservationOrder();
@@ -161,7 +161,7 @@ export function ReservationsPage() {
       <ReservationFormDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
-        vehicles={vehiclesData?.items ?? []}
+        vehicles={vehiclesData ?? []}
         editingOrder={editingOrder}
         onSubmitValues={handleSubmit}
         isSubmitting={createOrder.isPending || updateOrder.isPending}

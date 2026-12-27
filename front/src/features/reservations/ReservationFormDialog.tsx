@@ -12,7 +12,7 @@ import { Button } from '@/src/components/atoms/Button';
 import { Input } from '@/src/components/atoms/Input';
 import { Select } from '@/src/components/atoms/Select';
 import { FormField } from '@/src/components/molecules/FormField';
-import { BMW_SHOWROOM_CENTERS } from '@/src/data/preview/bmwPreviewData';
+import { useDealerships } from '@/src/hooks/useVehicles';
 import {
   reservationOrderFormSchema,
   type ReservationOrderFormValues,
@@ -28,6 +28,7 @@ interface ReservationFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   vehicles: Vehicle[];
+  fixedCenter?: string;
   defaultVehicleId?: string;
   defaultKind?: ReservationOrderKind;
   editingOrder?: ReservationOrder | null;
@@ -40,11 +41,16 @@ export function ReservationFormDialog({
   onOpenChange,
   vehicles,
   defaultVehicleId,
+  fixedCenter,
   defaultKind = ReservationOrderKind.TEST_DRIVE,
   editingOrder,
   onSubmitValues,
   isSubmitting,
 }: ReservationFormDialogProps) {
+  const { data: dealerships = [] } = useDealerships(open && !fixedCenter);
+  const defaultCenter = fixedCenter ?? vehicles.find(v => v.id === defaultVehicleId)?.locationCenter
+    ?? vehicles[0]?.locationCenter ?? '';
+  const firstVehicleId = vehicles[0]?.id;
   const {
     register,
     handleSubmit,
@@ -53,10 +59,10 @@ export function ReservationFormDialog({
   } = useForm<ReservationOrderFormValues>({
     resolver: zodResolver(reservationOrderFormSchema),
     defaultValues: {
-      vehicleId: defaultVehicleId ?? vehicles[0]?.id ?? '',
+      vehicleId: defaultVehicleId ?? firstVehicleId ?? '',
       kind: defaultKind,
       scheduledDate: '2026-12-12',
-      showroomCenter: BMW_SHOWROOM_CENTERS[0],
+      showroomCenter: defaultCenter,
       notes: '',
     },
   });
@@ -72,14 +78,14 @@ export function ReservationFormDialog({
       });
     } else {
       reset({
-        vehicleId: defaultVehicleId ?? vehicles[0]?.id ?? '',
+        vehicleId: defaultVehicleId ?? firstVehicleId ?? '',
         kind: defaultKind,
         scheduledDate: '2026-12-12',
-        showroomCenter: BMW_SHOWROOM_CENTERS[0],
+        showroomCenter: defaultCenter,
         notes: '',
       });
     }
-  }, [defaultKind, defaultVehicleId, editingOrder, open, reset, vehicles]);
+  }, [defaultCenter, defaultKind, defaultVehicleId, editingOrder, open, reset, firstVehicleId]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -135,7 +141,11 @@ export function ReservationFormDialog({
             error={errors.showroomCenter?.message}
           >
             <Select id="ord-center" {...register('showroomCenter')}>
-              {BMW_SHOWROOM_CENTERS.map((center) => (
+              {fixedCenter && <option value={fixedCenter}>{fixedCenter}</option>}
+              {!fixedCenter && defaultCenter && !dealerships.some(d => d.name === defaultCenter) && (
+                <option value={defaultCenter}>{defaultCenter}</option>
+              )}
+              {!fixedCenter && dealerships.map(({ name: center }) => (
                 <option key={center} value={center}>
                   {center}
                 </option>

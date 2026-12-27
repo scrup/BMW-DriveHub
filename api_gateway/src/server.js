@@ -13,6 +13,7 @@ const config = {
   rustServiceUrl: process.env.RUST_SERVICE_URL ?? 'http://127.0.0.1:3006',
   userManagementServiceUrl:
     process.env.USER_MANAGEMENT_SERVICE_URL ?? 'http://127.0.0.1:8082',
+  vehicleServiceUrl: process.env.VEHICLE_SERVICE_URL ?? 'http://127.0.0.1:8083',
   proxySecret: process.env.AUTH_PROXY_SECRET,
 };
 
@@ -25,7 +26,7 @@ const app = express();
 app.disable('x-powered-by');
 app.use(cors({
   origin: config.frontendOrigin,
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Authorization', 'Content-Type'],
 }));
 
@@ -99,6 +100,14 @@ const userManagementProxy = createServiceProxy(
   'User Management service is unavailable',
   false
 );
+
+const vehicleProxy = createServiceProxy(config.vehicleServiceUrl, 'Vehicle catalogue is unavailable', false);
+app.get(['/api/v1/vehicles', '/api/v1/vehicles/search', '/api/v1/vehicles/compare',
+  '/api/v1/vehicles/:id', '/api/v1/categories', '/api/v1/dealerships',
+  '/api/v1/models/:modelId/stocks'], vehicleProxy);
+app.post('/api/v1/vehicles/compare', vehicleProxy);
+app.use(['vehicles', 'models', 'categories', 'dealerships', 'stocks', 'instances', 'transfers', 'characteristics']
+  .map(resource => '/api/v1/' + resource), requireIdentity, requireAdmin, vehicleProxy);
 
 app.use('/api/campaigns', requireIdentity, requireAdmin, rustServiceProxy);
 app.get('/api/offers', requireIdentity, rustServiceProxy);

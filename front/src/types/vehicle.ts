@@ -59,6 +59,11 @@ export interface Vehicle {
 
 export interface VehicleFilterParams {
   search?: string;
+  categoryId?: string;
+  dealershipId?: string;
+  minPower?: number;
+  maxPower?: number;
+  available?: boolean;
   minPrice?: number;
   maxPrice?: number;
   year?: number;

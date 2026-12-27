@@ -1,0 +1,30 @@
+spring:
+  application:
+    name: vehicle-catalogue-service
+  jackson:
+    deserialization:
+      accept-float-as-int: false
+      fail-on-numbers-for-enums: true
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+server:
+  port: ${SERVER_PORT:8083}
+
+springdoc:
+  paths-to-match: /api/v1/**
+  default-produces-media-type: application/json
+  default-consumes-media-type: application/json
+  override-with-generic-response: false
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    disable-swagger-default-url: true
+    validator-url: ""
+    display-request-duration: true
+    filter: true
+    tags-sorter: alpha
+    doc-expansion: list

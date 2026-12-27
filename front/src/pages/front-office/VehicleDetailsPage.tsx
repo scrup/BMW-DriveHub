@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { DealerAvailability } from '@/src/features/vehicles/DealerAvailability';
+import { Link, useNavigate, useParams, useLocation, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Bookmark, Calendar, MapPin, ShieldCheck, ShoppingBag } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/src/app/providers/AuthProvider';
@@ -10,7 +11,7 @@ import { ErrorState } from '@/src/components/molecules/DataState';
 import { ReservationFormDialog } from '@/src/features/reservations/ReservationFormDialog';
 import { useCreateReservationOrder } from '@/src/hooks/useReservations';
 import { useAddToVirtualGarage } from '@/src/hooks/useUsers';
-import { useVehicle, useVehicles } from '@/src/hooks/useVehicles';
+import { useVehicle } from '@/src/hooks/useVehicles';
 import type { ReservationOrderFormValues } from '@/src/schemas/reservationSchema';
 import { ReservationOrderKind } from '@/src/types/reservation';
 import { GarageEntryType } from '@/src/types/user';
@@ -27,15 +28,19 @@ export function VehicleDetailsPage() {
     ReservationOrderKind.TEST_DRIVE
   );
 
-  const { data: vehicle, isLoading, isError, error, refetch } = useVehicle(id);
-  const { data: catalogData } = useVehicles({ page: 1, pageSize: 20 });
+  const [params] = useSearchParams();
+  const location = useLocation();
+  const catalogSearch = location.state?.catalogSearch ?? '';
+  const { data: vehicle, isLoading, isError, error, refetch } = useVehicle(
+    id, params.get('vin') ?? '', params.get('dealershipId') ?? ''
+  );
   const createOrder = useCreateReservationOrder();
   const addToGarage = useAddToVirtualGarage();
 
   const handleOpenBooking = (kind: ReservationOrderKind) => {
     if (!isAuthenticated) {
       toast.info('Please sign in to schedule a test drive or order a BMW vehicle.');
-      navigate('/login', { state: { from: `/vehicles/${id ?? ''}` } });
+      navigate('/login', { state: { from: location.pathname + location.search } });
       return;
     }
     setDefaultKind(kind);
@@ -45,7 +50,7 @@ export function VehicleDetailsPage() {
   const handleSaveToGarage = async () => {
     if (!isAuthenticated || !user || !vehicle) {
       toast.info('Sign in to save this configuration to your Virtual Garage.');
-      navigate('/login', { state: { from: `/vehicles/${id ?? ''}` } });
+      navigate('/login', { state: { from: location.pathname + location.search } });
       return;
     }
     try {
@@ -93,6 +98,7 @@ export function VehicleDetailsPage() {
   if (isError || !vehicle) {
     return (
       <div className="mx-auto max-w-[1320px] px-6 py-12">
+        <Link to={'/vehicles' + catalogSearch}>Back to Catalog</Link>
         <ErrorState
           title="Vehicle unavailable"
           message={extractApiErrorMessage(error)}
@@ -102,7 +108,7 @@ export function VehicleDetailsPage() {
     );
   }
 
-  const isAvailable = vehicle.status === VehicleStatus.AVAILABLE;
+  const isAvailable = vehicle.status === VehicleStatus.AVAILABLE && vehicle.stockQuantity > 0;
   const specRows = [
     { label: 'Engine / Motor', value: vehicle.specifications.engine },
     { label: 'Output', value: `${vehicle.specifications.horsepower} hp` },
@@ -120,7 +126,7 @@ export function VehicleDetailsPage() {
     <div className="mx-auto max-w-[1320px] px-6 py-10">
       <div className="mb-6">
         <Link
-          to="/vehicles"
+          to={'/vehicles' + catalogSearch}
           className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
@@ -138,6 +144,7 @@ export function VehicleDetailsPage() {
             />
           </div>
 
+          <DealerAvailability vehicle={vehicle} catalogSearch={catalogSearch} />
           <div className="rounded-xl border border-border bg-card p-6">
             <h2 className="mb-4 text-lg font-semibold text-foreground">
               Technical Specifications
@@ -213,7 +220,7 @@ export function VehicleDetailsPage() {
                 type="button"
                 size="lg"
                 className="w-full"
-                disabled={vehicle.status === VehicleStatus.SOLD || vehicle.stockQuantity === 0}
+                disabled={!isAvailable}
                 onClick={() => handleOpenBooking(ReservationOrderKind.VEHICLE_ORDER)}
               >
                 <ShoppingBag className="h-4 w-4" aria-hidden="true" />
@@ -225,7 +232,7 @@ export function VehicleDetailsPage() {
                 variant="dark"
                 size="lg"
                 className="w-full"
-                disabled={vehicle.status === VehicleStatus.SOLD}
+                disabled={!isAvailable}
                 onClick={() => handleOpenBooking(ReservationOrderKind.TEST_DRIVE)}
               >
                 <Calendar className="h-4 w-4" aria-hidden="true" />
@@ -249,9 +256,10 @@ export function VehicleDetailsPage() {
       </div>
 
       <ReservationFormDialog
-        open={modalOpen}
+        open={modalOpen && isAvailable}
         onOpenChange={setModalOpen}
-        vehicles={catalogData?.items ?? [vehicle]}
+        vehicles={[vehicle]}
+        fixedCenter={vehicle.locationCenter}
         defaultVehicleId={vehicle.id}
         defaultKind={defaultKind}
         onSubmitValues={handleOrderSubmit}

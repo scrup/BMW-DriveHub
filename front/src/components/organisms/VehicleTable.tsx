@@ -11,7 +11,7 @@ interface VehicleTableProps {
   onEdit: (vehicle: Vehicle) => void;
   onDelete: (id: string) => void;
   onStatusChange: (id: string, status: VehicleStatus) => void;
-  onStockAdjust: (id: string, nextStock: number) => void;
+  onInventory: (vehicle: Vehicle) => void;
   isUpdating?: boolean;
 }
 
@@ -30,7 +30,7 @@ export function VehicleTable({
   onEdit,
   onDelete,
   onStatusChange,
-  onStockAdjust,
+  onInventory,
   isUpdating = false,
 }: VehicleTableProps) {
   return (
@@ -74,29 +74,10 @@ export function VehicleTable({
                 {formatEnumLabel(vehicle.fuelType)}
               </td>
               <td className="px-4 py-3">
-                <div className="flex items-center justify-center gap-1.5">
-                  <button
-                    type="button"
-                    disabled={isUpdating || vehicle.stockQuantity <= 0}
-                    onClick={() => onStockAdjust(vehicle.id, vehicle.stockQuantity - 1)}
-                    aria-label={`Decrease stock for ${vehicle.model}`}
-                    className="h-6 w-6 rounded border border-border text-xs font-medium hover:bg-secondary disabled:opacity-40 cursor-pointer"
-                  >
-                    -
-                  </button>
-                  <span className="w-7 text-center font-mono text-xs font-semibold tabular-nums">
-                    {vehicle.stockQuantity}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={isUpdating}
-                    onClick={() => onStockAdjust(vehicle.id, vehicle.stockQuantity + 1)}
-                    aria-label={`Increase stock for ${vehicle.model}`}
-                    className="h-6 w-6 rounded border border-border text-xs font-medium hover:bg-secondary disabled:opacity-40 cursor-pointer"
-                  >
-                    +
-                  </button>
-                </div>
+                <Button type="button" variant="outline" size="sm" disabled={isUpdating}
+                  aria-label={'Manage inventory for ' + vehicle.model} onClick={() => onInventory(vehicle)}>
+                  {vehicle.stockQuantity} available
+                </Button>
               </td>
               <td className="px-4 py-3 text-right font-mono text-xs font-semibold tabular-nums text-foreground whitespace-nowrap">
                 {formatCurrency(vehicle.price)}

@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { ArrowUpRight, Bookmark, Check, Scale } from 'lucide-react';
 import { VehicleImage } from '@/src/components/atoms/VehicleImage';
 import { VehicleStatus, type Vehicle } from '@/src/types/vehicle';
@@ -20,6 +20,9 @@ export function VehicleCard({
   onSaveToGarage,
   className,
 }: VehicleCardProps) {
+  const location = useLocation();
+  const catalogSearch = location.pathname === '/vehicles' ? location.search : '';
+  const target = '/vehicles/' + vehicle.id + '?vin=' + encodeURIComponent(vehicle.vin);
   const isAvailable = vehicle.status === VehicleStatus.AVAILABLE;
 
   return (
@@ -31,7 +34,7 @@ export function VehicleCard({
       )}
     >
       <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#0E121B]">
-        <Link to={`/vehicles/${vehicle.id}`} className="block h-full w-full">
+        <Link to={target} state={{ catalogSearch }} className="block h-full w-full">
           <VehicleImage
             src={vehicle.imageUrl}
             alt={`${vehicle.year} ${vehicle.model} ${vehicle.trim}`}
@@ -76,7 +79,7 @@ export function VehicleCard({
           </div>
 
           <Link
-            to={`/vehicles/${vehicle.id}`}
+            to={target} state={{ catalogSearch }}
             className="block text-lg font-semibold tracking-tight text-foreground transition-colors group-hover:text-[#6EA8FE]"
           >
             {vehicle.model}
@@ -119,7 +122,7 @@ export function VehicleCard({
             ) : null}
 
             <Link
-              to={`/vehicles/${vehicle.id}`}
+              to={target} state={{ catalogSearch }}
               className="inline-flex items-center gap-1 rounded-md bg-[#1C69D4] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#2577E8] whitespace-nowrap"
             >
               <span>Configure</span>

@@ -19,7 +19,7 @@ import {
   useReservationsOrders,
 } from '@/src/hooks/useReservations';
 import { useUsers } from '@/src/hooks/useUsers';
-import { useVehicles } from '@/src/hooks/useVehicles';
+import { useVehicles, useStockTotals } from '@/src/hooks/useVehicles';
 import { MaintenanceStatus } from '@/src/types/maintenance';
 import { ReclamationStatus } from '@/src/types/reclamation';
 import { PaymentStatus } from '@/src/types/reservation';
@@ -27,15 +27,14 @@ import { formatCurrency, formatDate, formatEnumLabel } from '@/src/utils/formatt
 
 export function AdminDashboard() {
   const { data: usersData } = useUsers({ page: 1, pageSize: 100 });
-  const { data: vehiclesData } = useVehicles({ page: 1, pageSize: 100 });
+  const { data: vehiclesData } = useVehicles({ page: 1, pageSize: 1 });
   const { data: ordersData } = useReservationsOrders({ page: 1, pageSize: 100 });
   const { data: eventsData } = useEvents({ page: 1, pageSize: 100 });
   const { data: reclamationsData } = useReclamations({ page: 1, pageSize: 100 });
   const { data: maintenanceData } = useMaintenance({ page: 1, pageSize: 100 });
   const { data: monthlyRevenue } = useMonthlyOrderAnalytics();
 
-  const vehicles = vehiclesData?.items ?? [];
-  const totalStockUnits = vehicles.reduce((acc, v) => acc + v.stockQuantity, 0);
+  const { data: totalStockUnits } = useStockTotals();
   const orders = ordersData?.items ?? [];
   const paidOrdersTotal = orders
     .filter((o) => o.paymentStatus === PaymentStatus.SIMULATED_PAID)
@@ -92,8 +91,8 @@ export function AdminDashboard() {
         />
         <StatCard
           label="Vehicle Service"
-          value={`${vehicles.length} models`}
-          detail={`${totalStockUnits} total units in stock`}
+          value={`${vehiclesData?.total ?? '—'} models`}
+          detail={`${totalStockUnits ?? '—'} total units in stock`}
           icon={CarFront}
         />
         <StatCard

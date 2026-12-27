@@ -40,7 +40,6 @@ export function HomePage() {
   const activeHeroVehicle = heroModels[heroIndex] ?? vehicles[0];
   const latestModels = vehicles.filter((v) => v.isNewArrival).slice(0, 3);
   const upcomingEvents = eventsData?.items ?? [];
-  const comparedVehicles = vehicles.filter((v) => compareIds.includes(v.id));
 
   const toggleCompare = (vehicle: Vehicle) => {
     setCompareIds((prev) => {
@@ -367,7 +366,7 @@ export function HomePage() {
       <VehicleCompareDialog
         open={compareOpen}
         onOpenChange={setCompareOpen}
-        vehicles={comparedVehicles}
+        ids={compareIds}
       />
     </div>
   );

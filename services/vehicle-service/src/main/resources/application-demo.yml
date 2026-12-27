@@ -1,0 +1,5 @@
+# À activer avec dev uniquement lors de la première migration V8 de bmw_catalogue_db.
+spring:
+  flyway:
+    init-sqls:
+      - "SET catalogue.seed_demo = 'on'"

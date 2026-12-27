@@ -1,3 +1,5 @@
+import { CatalogueSettings } from '@/src/features/vehicles/CatalogueSettings';
+import { InventoryDialog } from '@/src/features/vehicles/InventoryDialog';
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { toast } from 'sonner';
@@ -17,7 +19,6 @@ import {
   useDeleteVehicle,
   useUpdateVehicle,
   useUpdateVehicleAvailability,
-  useUpdateVehicleStock,
   useVehicles,
 } from '@/src/hooks/useVehicles';
 import {
@@ -26,7 +27,7 @@ import {
   type Vehicle,
   type VehiclePayload,
 } from '@/src/types/vehicle';
-import { extractApiErrorMessage } from '@/src/utils/apiError';
+import { extractApiErrorMessage, MicroserviceApiError } from '@/src/utils/apiError';
 import { formatEnumLabel } from '@/src/utils/formatters';
 
 export function VehicleManagementPage() {
@@ -48,7 +49,7 @@ export function VehicleManagementPage() {
   const createVehicle = useCreateVehicle();
   const updateVehicle = useUpdateVehicle();
   const updateAvailability = useUpdateVehicleAvailability();
-  const updateStock = useUpdateVehicleStock();
+  const [inventory, setInventory] = useState<Vehicle | null>(null);
   const deleteVehicle = useDeleteVehicle();
 
   const handleOpenCreate = () => {
@@ -68,6 +69,10 @@ export function VehicleManagementPage() {
         toast.success(`${payload.model} updated in Vehicle Service.`);
       } else {
         await createVehicle.mutateAsync(payload);
+        setPage(1);
+        setSearch('');
+        setStatusFilter('ALL');
+        setFuelFilter('ALL');
         toast.success(`${payload.model} added to catalog.`);
       }
       setDialogOpen(false);
@@ -81,22 +86,20 @@ export function VehicleManagementPage() {
       await updateAvailability.mutateAsync({ id, status });
       toast.success(`Availability updated to ${formatEnumLabel(status)}.`);
     } catch (err) {
-      toast.error(extractApiErrorMessage(err));
-    }
-  };
-
-  const handleStockAdjust = async (id: string, nextStock: number) => {
-    try {
-      await updateStock.mutateAsync({ id, stockQuantity: nextStock });
-      toast.success(`Stock updated to ${nextStock} units.`);
-    } catch (err) {
+      if (err instanceof MicroserviceApiError && err.code === 'INSTANCE_REQUIRED') {
+        setInventory(data?.items.find(v => v.id === id) ?? null);
+        toast.info('Choose the VIN to update.');
+        return;
+      }
       toast.error(extractApiErrorMessage(err));
     }
   };
 
   const handleDelete = async (id: string) => {
     try {
+      if (!window.confirm('Remove this model from the catalog?')) return;
       await deleteVehicle.mutateAsync(id);
+      if (data?.items.length === 1 && page > 1) setPage(page - 1);
       toast.success('Vehicle removed from catalog.');
     } catch (err) {
       toast.error(extractApiErrorMessage(err));
@@ -115,6 +118,7 @@ export function VehicleManagementPage() {
           </p>
         </div>
 
+        <CatalogueSettings />
         <Button type="button" onClick={handleOpenCreate}>
           <Plus className="h-4 w-4" aria-hidden="true" />
           <span>Add Vehicle</span>
@@ -195,10 +199,9 @@ export function VehicleManagementPage() {
               onEdit={handleEdit}
               onDelete={(id) => void handleDelete(id)}
               onStatusChange={(id, st) => void handleStatusChange(id, st)}
-              onStockAdjust={(id, stock) => void handleStockAdjust(id, stock)}
+              onInventory={setInventory}
               isUpdating={
                 updateAvailability.isPending ||
-                updateStock.isPending ||
                 deleteVehicle.isPending
               }
             />
@@ -212,6 +215,7 @@ export function VehicleManagementPage() {
         )}
       </div>
 
+      {inventory && <InventoryDialog vehicle={inventory} close={() => setInventory(null)} />}
       <VehicleFormDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}

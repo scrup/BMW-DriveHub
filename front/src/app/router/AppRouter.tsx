@@ -1,3 +1,8 @@
+import { FleetLayout } from '@/src/features/fleet/FleetLayout';
+import { Categories, Dealerships } from '@/src/features/fleet/References';
+import { Instances } from '@/src/features/fleet/Instances';
+import { Stocks } from '@/src/features/fleet/Stocks';
+import { Transfers } from '@/src/features/fleet/Transfers';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ProtectedRoute } from '@/src/app/router/ProtectedRoute';
 import { AdminLayout } from '@/src/layouts/AdminLayout';
@@ -76,7 +81,14 @@ export function AppRouter() {
         >
           <Route index element={<AdminDashboard />} />
           <Route path="users" element={<UserManagementPage />} />
-          <Route path="vehicles" element={<VehicleManagementPage />} />
+          <Route path="vehicles" element={<FleetLayout />}>
+            <Route index element={<VehicleManagementPage />} />
+            <Route path="categories" element={<Categories />} />
+            <Route path="dealerships" element={<Dealerships />} />
+            <Route path="instances" element={<Instances />} />
+            <Route path="stocks" element={<Stocks />} />
+            <Route path="transfers" element={<Transfers />} />
+          </Route>
           <Route path="orders" element={<ReservationOrderManagementPage />} />
           <Route path="events" element={<EventManagementPage />} />
           <Route path="reclamations" element={<ReclamationManagementPage />} />
