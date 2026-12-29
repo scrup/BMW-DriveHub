@@ -6,6 +6,8 @@ import cors from 'cors';
 import express from 'express';
 import { createProxyMiddleware } from 'http-proxy-middleware';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
+import { createEventWeather } from './eventWeather.js';
+import { createEventDiscovery } from './eventDiscovery.js';
 
 const config = {
   port: Number(process.env.PORT ?? 8080),
@@ -17,6 +19,8 @@ const config = {
   userManagementServiceUrl:
     process.env.USER_MANAGEMENT_SERVICE_URL ?? 'http://127.0.0.1:8082',
   vehicleServiceUrl: process.env.VEHICLE_SERVICE_URL ?? 'http://127.0.0.1:8083',
+  eurekaUrl: process.env.EUREKA_URL?.trim(),
+  eventServiceUrl: process.env.EVENT_SERVICE_URL ?? 'http://127.0.0.1:8084',
   reservationServiceUrl: process.env.RESERVATION_SERVICE_URL ?? 'http://127.0.0.1:3001',
   maintenanceServiceUrl: process.env.MAINTENANCE_SERVICE_URL ?? 'http://127.0.0.1:8084',
   maintenanceAuthMode: process.env.MAINTENANCE_AUTH_MODE ?? 'jwt',
@@ -30,6 +34,9 @@ if (!config.proxySecret) {
 }
 
 const jwks = createRemoteJWKSet(new URL(config.jwksUrl));
+const resolveEventService = config.eurekaUrl
+  ? createEventDiscovery(config.eurekaUrl)
+  : () => config.eventServiceUrl;
 const app = express();
 app.disable('x-powered-by');
 app.use(cors({
@@ -39,6 +46,11 @@ app.use(cors({
 }));
 
 app.get('/health', (_req, res) => res.json({ status: 'ok' }));
+app.get('/api/events/:eventId/weather', createEventWeather({
+  resolveEventService,
+  apiKey: process.env.OPENWEATHER_API_KEY?.trim(),
+  eventTimeZone: process.env.EVENT_TIME_ZONE ?? 'Africa/Tunis',
+}));
 
 async function requireIdentity(req, res, next) {
   const authorization = req.get('authorization');
@@ -176,6 +188,30 @@ app.get('/api/users/:clientId/loyalty-account', requireIdentity, rustServiceProx
 app.delete('/api/users/:clientId/loyalty-account', requireIdentity, requireAdmin, rustServiceProxy);
 app.use('/api/users/:clientId/coupons', requireIdentity, rustServiceProxy);
 app.use('/api/users/:clientId/notifications', requireIdentity, rustServiceProxy);
+
+const eventProxy = createProxyMiddleware({
+  router: (req) => req.eventServiceOrigin,
+  changeOrigin: true,
+  pathRewrite: (_path, req) => req.originalUrl,
+  proxyTimeout: 12_000,
+  on: {
+    error: (_error, _req, res) => {
+      if (res.headersSent) return res.destroy();
+      res.writeHead(502, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ message: 'Event Service is unavailable' }));
+    },
+  },
+});
+
+const eventRoutes = /^\/api\/v1\/(events|tickets|registrations|waiting-list|favorites|calendar|sessions|session-bookings|feedback|recommendations|analytics|notifications)(?=\/|$)/;
+app.use(eventRoutes, async (req, res, next) => {
+  try {
+    req.eventServiceOrigin = await resolveEventService();
+  } catch {
+    return res.status(503).json({ message: 'No Event Service instance is available in Eureka' });
+  }
+  return eventProxy(req, res, next);
+});
 
 app.use((_req, res) => res.status(404).json({ message: 'Gateway route not found' }));
 
