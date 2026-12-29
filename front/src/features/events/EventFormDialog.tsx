@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { AlertTriangle } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -13,6 +14,7 @@ import { Input } from '@/src/components/atoms/Input';
 import { Select } from '@/src/components/atoms/Select';
 import { FormField } from '@/src/components/molecules/FormField';
 import { PREVIEW_EVENT_EXPO_IMAGE } from '@/src/data/preview/bmwPreviewData';
+import { useCheckCalendarConflicts } from '@/src/hooks/useEvents';
 import { eventFormSchema, type EventFormValues } from '@/src/schemas/eventSchema';
 import {
   EventCategory,
@@ -26,9 +28,16 @@ interface EventFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   editingEvent: BmwEvent | null;
+  initialDate?: string;
   onSubmitPayload: (payload: BmwEventPayload) => Promise<void>;
   isSubmitting: boolean;
+  apiError?: string | null;
 }
+
+const CREATE_STATUSES: EventStatus[] = [
+  EventStatus.UPCOMING,
+  EventStatus.REGISTRATION_OPEN,
+];
 
 const DEFAULT_EVENT: EventFormValues = {
   title: '',
@@ -38,6 +47,8 @@ const DEFAULT_EVENT: EventFormValues = {
   timeRange: '18:00 – 21:00',
   location: 'BMW Welt Main Atrium',
   city: 'Munich',
+  latitude: '',
+  longitude: '',
   capacity: 100,
   featuredModelsText: 'BMW i7 xDrive60, BMW M3 Competition',
   imageUrl: PREVIEW_EVENT_EXPO_IMAGE,
@@ -48,18 +59,33 @@ export function EventFormDialog({
   open,
   onOpenChange,
   editingEvent,
+  initialDate,
   onSubmitPayload,
   isSubmitting,
+  apiError,
 }: EventFormDialogProps) {
   const {
     register,
     handleSubmit,
     reset,
+    setValue,
+    watch,
     formState: { errors },
   } = useForm<EventFormValues>({
     resolver: zodResolver(eventFormSchema),
     defaultValues: DEFAULT_EVENT,
   });
+
+  const checkConflicts = useCheckCalendarConflicts();
+  const watchedDate = watch('date');
+  const watchedTimeRange = watch('timeRange');
+  const watchedCity = watch('city');
+  const watchedLocation = watch('location');
+
+  const clearCoordinatesForNewVenue = () => {
+    setValue('latitude', '', { shouldValidate: true });
+    setValue('longitude', '', { shouldValidate: true });
+  };
 
   useEffect(() => {
     if (editingEvent) {
@@ -71,15 +97,37 @@ export function EventFormDialog({
         timeRange: editingEvent.timeRange,
         location: editingEvent.location,
         city: editingEvent.city,
+        latitude: editingEvent.coordinates?.latitude.toString() ?? '',
+        longitude: editingEvent.coordinates?.longitude.toString() ?? '',
         capacity: editingEvent.capacity,
         featuredModelsText: editingEvent.featuredModels.join(', '),
         imageUrl: editingEvent.imageUrl,
         description: editingEvent.description,
       });
     } else {
-      reset(DEFAULT_EVENT);
+      reset({
+        ...DEFAULT_EVENT,
+        date: initialDate || DEFAULT_EVENT.date,
+      });
     }
-  }, [editingEvent, open, reset]);
+  }, [editingEvent, initialDate, open, reset]);
+
+  useEffect(() => {
+    if (!open || !watchedDate || !watchedTimeRange || !watchedCity || !watchedLocation) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      checkConflicts.mutate({
+        date: watchedDate,
+        timeRange: watchedTimeRange,
+        city: watchedCity,
+        location: watchedLocation,
+        excludeEventId: editingEvent?.id,
+      });
+    }, 350);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, watchedDate, watchedTimeRange, watchedCity, watchedLocation, editingEvent?.id]);
 
   const handleValid = async (values: EventFormValues) => {
     const payload: BmwEventPayload = {
@@ -90,6 +138,10 @@ export function EventFormDialog({
       timeRange: values.timeRange,
       location: values.location,
       city: values.city,
+      coordinates: values.latitude && values.longitude ? {
+        latitude: Number(values.latitude.replace(',', '.')),
+        longitude: Number(values.longitude.replace(',', '.')),
+      } : null,
       capacity: values.capacity,
       featuredModels: values.featuredModelsText
         .split(',')
@@ -100,6 +152,16 @@ export function EventFormDialog({
     };
     await onSubmitPayload(payload);
   };
+
+  const availableStatuses = editingEvent
+    ? editingEvent.status === EventStatus.POSTPONED
+      ? [EventStatus.POSTPONED]
+      : [EventStatus.UPCOMING, EventStatus.REGISTRATION_OPEN, EventStatus.FULL, EventStatus.COMPLETED]
+    : CREATE_STATUSES;
+
+  const isLifecycleLocked =
+    editingEvent?.status === EventStatus.CANCELLED ||
+    editingEvent?.status === EventStatus.COMPLETED;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -112,6 +174,36 @@ export function EventFormDialog({
             Manage exhibitions, open days, and motorsport meetups in the Event Microservice.
           </DialogDescription>
         </DialogHeader>
+
+        {apiError ? (
+          <div className="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-400">
+            {apiError}
+          </div>
+        ) : null}
+
+        {isLifecycleLocked ? (
+          <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
+            Events with status {formatEnumLabel(editingEvent.status)} cannot be modified.
+          </div>
+        ) : null}
+
+        {checkConflicts.data?.hasConflicts ? (
+          <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300 space-y-1">
+            <div className="flex items-center gap-1.5 font-semibold">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+              <span>
+                Schedule / Venue Warning ({checkConflicts.data.conflictCount} overlapping event(s)):
+              </span>
+            </div>
+            <ul className="list-disc pl-5">
+              {checkConflicts.data.conflicts.map((c) => (
+                <li key={c.id}>
+                  {c.title} ({c.timeRange} · {c.location}, {c.city})
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
 
         <form onSubmit={handleSubmit(handleValid)} className="space-y-4">
           <FormField id="evt-title" label="Event Title" required error={errors.title?.message}>
@@ -130,8 +222,8 @@ export function EventFormDialog({
             </FormField>
 
             <FormField id="evt-status" label="Status" required error={errors.status?.message}>
-              <Select id="evt-status" {...register('status')}>
-                {Object.values(EventStatus).map((st) => (
+              <Select id="evt-status" {...register('status')} disabled={isLifecycleLocked}>
+                {availableStatuses.map((st) => (
                   <option key={st} value={st}>
                     {formatEnumLabel(st)}
                   </option>
@@ -148,11 +240,19 @@ export function EventFormDialog({
             </FormField>
 
             <FormField id="evt-loc" label="Venue" required error={errors.location?.message}>
-              <Input id="evt-loc" {...register('location')} />
+              <Input id="evt-loc" {...register('location', { onChange: clearCoordinatesForNewVenue })} />
             </FormField>
 
             <FormField id="evt-city" label="City" required error={errors.city?.message}>
-              <Input id="evt-city" {...register('city')} />
+              <Input id="evt-city" {...register('city', { onChange: clearCoordinatesForNewVenue })} />
+            </FormField>
+
+            <FormField id="evt-latitude" label="Latitude (optional)" error={errors.latitude?.message}>
+              <Input id="evt-latitude" inputMode="decimal" placeholder="48.17686" {...register('latitude')} />
+            </FormField>
+
+            <FormField id="evt-longitude" label="Longitude (optional)" error={errors.longitude?.message}>
+              <Input id="evt-longitude" inputMode="decimal" placeholder="11.55658" {...register('longitude')} />
             </FormField>
 
             <FormField id="evt-cap" label="Guest Capacity" required error={errors.capacity?.message}>
@@ -173,6 +273,10 @@ export function EventFormDialog({
             </FormField>
           </div>
 
+          <FormField id="evt-img" label="Banner Image URL" required error={errors.imageUrl?.message}>
+            <Input id="evt-img" placeholder="https://..." {...register('imageUrl')} />
+          </FormField>
+
           <FormField id="evt-desc" label="Description" required error={errors.description?.message}>
             <textarea
               id="evt-desc"
@@ -186,7 +290,7 @@ export function EventFormDialog({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={isSubmitting}>
+            <Button type="submit" disabled={isSubmitting || isLifecycleLocked}>
               {isSubmitting ? 'Saving...' : editingEvent ? 'Update Event' : 'Publish Event'}
             </Button>
           </div>
