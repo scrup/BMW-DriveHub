@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "vehicle.stock.low",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "eventId",
+    "eventType",
+    "schemaVersion",
+    "occurredAt",
+    "correlationId",
+    "producer",
+    "data"
+  ],
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "eventType": {
+      "const": "vehicle.stock.low"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "correlationId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "producer": {
+      "const": "vehicle-catalogue-service"
+    },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "modelId",
+        "dealershipId",
+        "quantity"
+      ],
+      "properties": {
+        "modelId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "dealershipId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "quantity": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "eventId": "6b4f8020-8df4-4514-b3f5-a5359b58d014",
+      "eventType": "vehicle.stock.low",
+      "schemaVersion": 1,
+      "occurredAt": "2026-12-29T11:30:00Z",
+      "correlationId": "95046565-7a63-43a6-8824-5cbc721f7abe",
+      "producer": "vehicle-catalogue-service",
+      "data": {
+        "modelId": "ad140481-9ab3-4b15-8eb5-b17b68940ab0",
+        "dealershipId": "ad140481-9ab3-4b15-8eb5-b17b68940ab1",
+        "quantity": 1
+      }
+    }
+  ]
+}

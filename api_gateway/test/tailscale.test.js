@@ -17,6 +17,9 @@ test('Tailscale only accepts literal peer IPv4 addresses and fixed sharing ports
   }
   assert.throws(()=>config({...peers,event:{ip,share:[8081]}}));
   assert.throws(()=>config({...peers,event:{ip,share:[],port:22}}));
+  assert.throws(()=>config({...peers,reclamation:{ip,share:[]}}));
+  assert.throws(()=>config({...peers,reclamation:{ip,share:[],port:8081}}));
+  assert.equal(config({...peers,reclamation:null}).reclamation,null);
   assert.equal(permits(config(peers),ip,8761),true);
   assert.equal(permits(peers,ip,8083),false);
   assert.equal(permits(peers,self,8761),false);

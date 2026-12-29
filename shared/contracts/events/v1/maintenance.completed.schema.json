@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "maintenance.completed",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "eventId",
+    "eventType",
+    "schemaVersion",
+    "occurredAt",
+    "correlationId",
+    "producer",
+    "data"
+  ],
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "eventType": {
+      "const": "maintenance.completed"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "correlationId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "producer": {
+      "const": "maintenance-service"
+    },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "workOrderId",
+        "customerId"
+      ],
+      "properties": {
+        "workOrderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "customerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "eventId": "6b4f8020-8df4-4514-b3f5-a5359b58d015",
+      "eventType": "maintenance.completed",
+      "schemaVersion": 1,
+      "occurredAt": "2026-12-29T11:30:00Z",
+      "correlationId": "95046565-7a63-43a6-8824-5cbc721f7abe",
+      "producer": "maintenance-service",
+      "data": {
+        "workOrderId": "ad140481-9ab3-4b15-8eb5-b17b68940ab0",
+        "customerId": "ad140481-9ab3-4b15-8eb5-b17b68940ab1"
+      }
+    }
+  ]
+}

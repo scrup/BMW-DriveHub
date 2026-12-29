@@ -49,6 +49,8 @@ class SecurityConfig {
             .csrf(ServerHttpSecurity.CsrfSpec::disable)
             .cors(c -> c.configurationSource(sources))
             .authorizeExchange(auth -> auth
+                .pathMatchers("/internal/**").denyAll()
+                .pathMatchers("/health/peers/**").hasRole("ADMIN")
                 .pathMatchers(GET, "/swagger-ui.html", "/swagger-ui/index.html", "/swagger-ui/init.js",
                     "/webjars/swagger-ui/*/swagger-ui.css", "/webjars/swagger-ui/*/swagger-ui-bundle.js",
                     "/webjars/swagger-ui/*/swagger-ui-standalone-preset.js",

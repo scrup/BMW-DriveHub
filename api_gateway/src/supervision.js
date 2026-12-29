@@ -1,5 +1,39 @@
 import { onTeamWifi } from './teamWifi.js';
 
+const docker = process.env.BMW_DOCKER === '1';
+const spring = docker ? 'http://spring:18090' : 'http://127.0.0.1:18090';
+const registry = docker ? 'http://eureka:8761' : 'http://127.0.0.1:8761';
+const discovery = {
+  'Vehicle Catalogue':'VEHICLE-CATALOGUE-SERVICE', 'User Management':'USER-MANAGEMENT-SERVICE',
+  'Fidelity & Campaigns':'FIDELITY-CAMPAIGN-SERVICE', 'Reservations & Orders':'RESERVATION-ORDER-SERVICE',
+  Maintenance:'MAINTENANCE-SERVICE', Events:'EVENT-SERVICE', Reclamations:'RECLAMATION-SERVICE',
+  'Spring Cloud Gateway':'DRIVEHUB-GATEWAY',
+};
+
+export function registration(apps, id) {
+  if (!Array.isArray(apps)) return 'Unknown';
+  const instances = apps.find(app => app?.name === id)?.instance;
+  if (!Array.isArray(instances) || !instances.length) return 'Absent';
+  return instances.some(i => i?.status === 'UP') ? 'UP' : 'Not UP';
+}
+
+async function rabbit() {
+  const password = process.env.RABBIT_MONITOR_PASSWORD;
+  if (!password) return {state:'unset',detail:'Monitor not configured'};
+  const host = docker ? 'rabbit' : '127.0.0.1';
+  const start = performance.now();
+  try {
+    const res = await fetch('http://' + host + ':15672/api/health/checks/ready-to-serve-clients', {
+      headers: { authorization: 'Basic ' + Buffer.from('monitor:' + password).toString('base64') },
+      redirect:'manual',signal:AbortSignal.timeout(3000),
+    });
+    const ok = res.ok && (await res.json()).status === 'ok';
+    if (!res.ok) await res.body?.cancel();
+    return {state:ok ? 'up' : res.status === 503 ? 'down' : 'unknown',
+      detail:'Readiness HTTP ' + res.status,latency:Math.round(performance.now()-start)};
+  } catch { return {state:'unknown',detail:'Monitor unreachable'}; }
+}
+
 const team = {
   fidelity: ['Fidelity & Campaigns', '192.168.0.161', 3006, '/health'],
   reservation: ['Reservations & Orders', '192.168.0.162', 3001, '/health'],
@@ -8,7 +42,7 @@ const team = {
 };
 
 // Only server-owned targets. Never forward credentials or follow a redirect.
-export async function probe(url) {
+export async function probe(url, registryResult) {
   const start = performance.now();
   try {
     const response = await fetch(url, {
@@ -28,8 +62,10 @@ export async function probe(url) {
       return { ...result, state: 'down', detail: status };
     }
     const path = new URL(url).pathname;
-    const ok = path.endsWith('/vehicles') ? Array.isArray(body?.items)
-      : path.endsWith('/apps') ? !!body?.applications
+    if (registryResult && path.endsWith('/apps')) registryResult.apps = body?.applications?.application;
+    const ok = path.startsWith('/v3/api-docs/') ? !!body?.openapi && Object.keys(body?.paths ?? {}).length > 0
+      : path.endsWith('/vehicles') ? Array.isArray(body?.items)
+      : path.endsWith('/apps') ? Array.isArray(body?.applications?.application)
       : path.endsWith('/openid-configuration') ? !!body?.issuer
       : ['UP','OK','HEALTHY'].includes(status) || body?.ok === true;
     return { ...result, state: ok ? 'up' : 'unknown', detail: ok ? 'HTTP ' + http : 'Health unconfirmed' };
@@ -39,10 +75,17 @@ export async function probe(url) {
   }
 }
 
+export function requireAdmin(req, res, next) {
+  if (!req.identity?.roles.includes('ADMIN')) {
+    return res.status(403).json({ message: 'Administrator role required' });
+  }
+  return next();
+}
+
 export function installSupervision(app, config, requireIdentity, requireAdmin) {
   const targets = { fidelity: config.rustServiceUrl, reservation: config.reservationServiceUrl,
     maintenance: config.maintenanceServiceUrl, event: process.env.EVENT_SERVICE_URL ?? 'http://127.0.0.1:18084' };
-  const mode = process.env.BMW_TAILSCALE === '1' ? 'Tailscale'
+  const mode = docker ? 'Docker' : process.env.BMW_TAILSCALE === '1' ? 'Tailscale'
     : Object.values(targets).some(url => url.startsWith('http://192.168.0.')) ? 'Wi-Fi' : 'Local';
   const enabled = new Set((process.env.BMW_ACTIVE_PEERS ?? '').split(','));
   async function collect() {
@@ -61,11 +104,22 @@ export function installSupervision(app, config, requireIdentity, requireAdmin) {
         add(name,'Services',probe(target + path));
       }
     }
-    add('Reclamations','Services',{state:'unset',detail:'No gateway route'});
-    add('API Gateway','Platform',{state:'up',detail:'Responding'});
-    add('Eureka','Platform',probe('http://127.0.0.1:8761/eureka/apps'));
-    add('Keycloak','Platform',probe(config.issuer + '/.well-known/openid-configuration'));
+    const claims = process.env.RECLAMATION_HEALTH_URL;
+    if (mode === 'Tailscale' && enabled.has('reclamation') && /^http:\/\/127\.0\.0\.1:\d+$/.test(claims)) {
+      add('Reclamations','Services',probe(claims + '/actuator/health'));
+    } else add('Reclamations','Services',{state:'unset',detail:'No gateway route'});
+    add('Node.js Gateway','Platform',probe('http://127.0.0.1:' + config.port + '/health'));
+    add('Spring Cloud Gateway','Platform',probe(spring + '/health'));
+    add('Swagger · Vehicle','Platform',probe(spring + '/v3/api-docs/vehicle-catalogue'));
+    add('Swagger · Users','Platform',probe(spring + '/v3/api-docs/user-management'));
+    add('RabbitMQ','Platform',rabbit());
+    const snapshot = {};
+    add('Eureka','Platform',probe(registry + '/eureka/apps',snapshot));
+    add('Keycloak','Platform',probe((docker ? 'http://keycloak:8080/realms/car-platform' : config.issuer) + '/.well-known/openid-configuration'));
     const services = await Promise.all(pending);
+    for (const row of services) {
+      if (discovery[row.name]) row.eureka = registration(snapshot.apps,discovery[row.name]);
+    }
     return { mode, checkedAt: new Date().toISOString(), services };
   }
   let current;

@@ -14,7 +14,7 @@ const states = {
   unset: { label: 'Not configured', icon: CircleDashed, text: 'text-muted-foreground', bar: 'bg-slate-500' },
 };
 type State = keyof typeof states;
-type Service = { name: string; group: string; state: State; detail: string; latency?: number };
+type Service = { name: string; group: string; state: State; detail: string; eureka?: string; latency?: number };
 type Snapshot = { mode: string; checkedAt: string; services: Service[] };
 const time = (stamp: string) => new Date(stamp).toLocaleTimeString();
 const readings = 12;
@@ -100,7 +100,9 @@ export function SupervisionPage() {
                           <span className={cn('h-2 w-2 shrink-0 rounded-full',states[row.state].bar)} />
                           {states[row.state].label}
                         </span>
-                        <span className="text-muted-foreground">{row.detail}</span>
+                        <span className="text-muted-foreground">{row.detail}
+                          {row.eureka && <span className={cn('block text-xs', row.eureka === 'UP' && 'text-emerald-400')}>Eureka · {row.eureka}</span>}
+                        </span>
                         <span className="font-mono tabular-nums text-muted-foreground">{row.latency == null ? '—' : row.latency + ' ms'}</span>
                         <div className="col-span-2 flex gap-1 md:col-span-1" aria-label="Recent checks, newest on the right">
                           {Array.from({ length: readings }, (_, i) => {

@@ -1,5 +1,9 @@
 # BMW DriveHub
 
+[Guide d’intégration distribuée](docs/integration-distribuee.md) · [Laboratoire isolé](infra/docker/README.md) · [Collection Postman](postman/DriveHub-global.postman_collection.json)
+
+Le frontend Windows utilise Node sur 18080. La seconde gateway Spring sur 18090 héberge [Swagger](http://localhost:18090/swagger-ui/index.html). Voir le guide pour les profils Wi-Fi et Tailscale et les validations encore nécessaires.
+
 BMW DriveHub is a microservices platform for customer-facing vehicle services, administration, and loyalty, offers, and campaigns.
 
 ## Repository arborescence

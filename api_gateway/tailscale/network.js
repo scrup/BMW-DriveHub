@@ -19,12 +19,17 @@ export function valid(ip) {
     && +ip.split('.')[1] >= 64 && +ip.split('.')[1] <= 127 && ip !== '100.100.100.100';
 }
 export function config(data = JSON.parse(readFileSync(new URL('./peers.local.json', import.meta.url), 'utf8').replace(/^\uFEFF/, ''))) {
-  if (!data || Object.keys(data).length !== 4) throw Error('Configuration incomplete');
-  for (const name of Object.keys(services)) {
+  const names = [...Object.keys(services)];
+  if (data && Object.hasOwn(data,'reclamation')) names.push('reclamation');
+  if (!data || Object.keys(data).length !== names.length) throw Error('Configuration incomplete');
+  for (const name of names) {
     const p = data[name];
     if (p === null) continue;
+    const extra = name === 'reclamation';
+    if (extra && (!Number.isInteger(p?.port) || p.port < 1024 || p.port > 65535 ||
+        [5432,5672,8081,8082,8083,8761,15672,27017,55432].includes(p.port))) throw Error('Port Reclamation invalide');
     if (!valid(p?.ip) || !Array.isArray(p.share) || p.share.some(port => ![8761,8083].includes(port))
-      || Object.keys(p).some(k => !['ip','share'].includes(k))) throw Error('Configuration invalide : ' + name);
+      || Object.keys(p).some(k => !['ip','share'].includes(k) && !(extra && k === 'port'))) throw Error('Configuration invalide : ' + name);
   }
   return data;
 }

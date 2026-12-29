@@ -19,7 +19,10 @@ async function main() {
     return;
   }
   if (!['Check','Gateway'].includes(action)) throw Error('Action inconnue');
-  for (const [name,[port,key]] of Object.entries(services)) {
+  const targets = { ...services };
+  delete process.env.RECLAMATION_HEALTH_URL;
+  if (peers.reclamation) targets.reclamation = [peers.reclamation.port,'RECLAMATION_HEALTH_URL'];
+  for (const [name,[port,key]] of Object.entries(targets)) {
     const peer = peers[name];
     if (!peer) console.log(name,'non configure');
     if (action === 'Check') {

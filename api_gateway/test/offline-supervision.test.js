@@ -1,0 +1,27 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { registration, probe, requireAdmin } from '../src/supervision.js';
+
+test('Registry absence, outage and multiple instances are distinct', () => {
+  assert.equal(registration(undefined,'EVENT'),'Unknown');
+  assert.equal(registration([],'EVENT'),'Absent');
+  assert.equal(registration([{name:'EVENT',instance:[{status:'DOWN'}]}],'EVENT'),'Not UP');
+  assert.equal(registration([{name:'EVENT',instance:[{status:'DOWN'},{status:'UP'}]}],'EVENT'),'UP');
+});
+
+test('Admin gate rejects customer with 403', () => {
+  const response = {status(code){this.code=code;return this},json(){return this.code}};
+  assert.equal(requireAdmin({identity:{roles:['CUSTOMER']}},response,()=>false),403);
+  assert.equal(requireAdmin({identity:{roles:['ADMIN']}},response,()=>true),true);
+});
+
+test('Probe detects loss and recovery using a mock transport',async t=>{
+  const url='http://unit.invalid/v3/api-docs/example';
+  const stub=t.mock.method(globalThis,'fetch',async()=>Response.json({openapi:'3.1',paths:{'/test':{}}}));
+  assert.equal((await probe(url)).state,'up');
+  stub.mock.mockImplementationOnce(async()=>{throw new Error('offline')});
+  assert.equal((await probe(url)).state,'down');
+  assert.equal((await probe(url)).state,'up');
+  stub.mock.mockImplementationOnce(async()=>Response.json({}));
+  assert.equal((await probe(url)).state,'unknown');
+});

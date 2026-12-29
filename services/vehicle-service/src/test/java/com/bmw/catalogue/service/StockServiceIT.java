@@ -156,6 +156,53 @@ class StockServiceIT {
         assertThat(stocks.list(1, 10, DEFAULT).items()).isEmpty();
     }
 
+    @Autowired StockHoldService holds;
+
+    @Test
+    void concurrentHoldsAndReplays() throws Exception {
+        transactions.executeWithoutResult(tx -> setup());
+        UUID id = add(VIN);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var start = new CyclicBarrier(2);
+            java.util.concurrent.Callable<UUID> reserve = () -> {
+                var key = UUID.randomUUID();
+                start.await(10, TimeUnit.SECONDS);
+                try {
+                    return holds.apply(key,id,StockHoldService.Action.HOLD).reservationId();
+                } catch (com.bmw.catalogue.exception.BusinessConflictException conflict) {
+                    return null;
+                }
+            };
+            var a = executor.submit(reserve);
+            var b = executor.submit(reserve);
+            var winners = java.util.stream.Stream.of(a.get(20,TimeUnit.SECONDS),b.get(20,TimeUnit.SECONDS))
+                    .filter(java.util.Objects::nonNull).toList();
+            assertThat(winners).hasSize(1);
+            var key = winners.getFirst();
+            assertThat(holds.apply(key,id,StockHoldService.Action.HOLD).state()).isEqualTo("HELD");
+            assertThat(current().stockQuantity()).isZero();
+            for (int i=0; i<2; i++)
+                assertThat(holds.apply(key,id,StockHoldService.Action.RELEASE).state()).isEqualTo("RELEASED");
+            assertThat(current().stockQuantity()).isOne();
+            var order = UUID.randomUUID();
+            holds.apply(order,id,StockHoldService.Action.HOLD);
+            for (int i=0; i<2; i++)
+                assertThat(holds.apply(order,id,StockHoldService.Action.CONFIRM).state()).isEqualTo("CONFIRMED");
+            assertThatThrownBy(() -> holds.apply(order,id,StockHoldService.Action.RELEASE))
+                .isInstanceOf(com.bmw.catalogue.exception.BusinessConflictException.class);
+            assertThat(current().stockQuantity()).isZero();
+        } finally {
+            transactions.executeWithoutResult(tx -> {
+                em.createNativeQuery("delete from catalogue.stock_holds where instance_id=:id").setParameter("id",id).executeUpdate();
+                em.createQuery("delete from Stock s where s.modele.id=:id").setParameter("id",modelId).executeUpdate();
+                em.remove(em.find(ExemplaireVehicule.class,id));
+                em.remove(em.find(ModeleVehicule.class,modelId));
+                em.remove(em.find(Concession.class,dealerId));
+                em.remove(em.find(Categorie.class,categoryId));
+            });
+        }
+    }
+
     @Test
     void concurrentFirstInsertsShareOneStock() throws Exception {
         transactions.executeWithoutResult(tx -> setup());

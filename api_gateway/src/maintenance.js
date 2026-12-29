@@ -28,7 +28,7 @@ export function installMaintenance(app, target, requireIdentity, requireAdmin, {
       if (!/^[!-~]+$/.test(req.identity.clientId)) {
         return res.status(401).json({ message: 'Invalid Maintenance subject' });
       }
-    } else if (mode !== 'jwt') {
+    } else if (mode !== 'jwt' || !local || process.env.BMW_TAILSCALE === '1') {
       return res.status(503).json({ message: 'Invalid Maintenance authentication mode' });
     } else if (![req.identity.audience].flat().includes('car-platform-maintenance-service')) {
       return res.status(401).json({ message: 'Maintenance audience required' });

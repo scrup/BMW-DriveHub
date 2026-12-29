@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "loyalty.points.awarded",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "eventId",
+    "eventType",
+    "schemaVersion",
+    "occurredAt",
+    "correlationId",
+    "producer",
+    "data"
+  ],
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "eventType": {
+      "const": "loyalty.points.awarded"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "correlationId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "producer": {
+      "const": "fidelity-campaign-service"
+    },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "customerId",
+        "points",
+        "sourceEventId"
+      ],
+      "properties": {
+        "customerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "points": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sourceEventId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "eventId": "6b4f8020-8df4-4514-b3f5-a5359b58d019",
+      "eventType": "loyalty.points.awarded",
+      "schemaVersion": 1,
+      "occurredAt": "2026-12-29T11:30:00Z",
+      "correlationId": "95046565-7a63-43a6-8824-5cbc721f7abe",
+      "producer": "fidelity-campaign-service",
+      "data": {
+        "customerId": "ad140481-9ab3-4b15-8eb5-b17b68940ab0",
+        "points": 1,
+        "sourceEventId": "ad140481-9ab3-4b15-8eb5-b17b68940ab2"
+      }
+    }
+  ]
+}

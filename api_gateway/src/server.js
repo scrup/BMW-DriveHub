@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { installSupervision } from './supervision.js';
+import { installSupervision, requireAdmin } from './supervision.js';
 import { installEvents } from './events.js';
 import { installMaintenance } from './maintenance.js';
 import cors from 'cors';
@@ -32,6 +32,10 @@ if (!config.proxySecret) {
 const jwks = createRemoteJWKSet(new URL(config.jwksUrl));
 const app = express();
 app.disable('x-powered-by');
+app.use((req, _res, next) => {
+  delete req.headers['x-stock-key'];
+  next();
+});
 app.use(cors({
   origin: config.frontendOrigin,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
@@ -66,20 +70,11 @@ async function requireIdentity(req, res, next) {
   }
 }
 
-function requireAdmin(req, res, next) {
-  if (!req.identity?.roles.includes('ADMIN')) {
-    return res.status(403).json({ message: 'Administrator role required' });
-  }
-  return next();
-}
-
 installSupervision(app, config, requireIdentity, requireAdmin);
 
 function addTrustedHeaders(proxyReq, req, secret) {
-  if (process.env.BMW_TAILSCALE === '1') {
-    proxyReq.removeHeader('authorization');
-    proxyReq.removeHeader('cookie');
-  }
+  proxyReq.removeHeader('authorization');
+  proxyReq.removeHeader('cookie');
   // Drop any identity assertions supplied by the browser before setting verified values.
   proxyReq.removeHeader('x-authenticated-client-id');
   proxyReq.removeHeader('x-authenticated-role');
@@ -114,7 +109,11 @@ const userManagementProxy = createServiceProxy(
   'User Management service is unavailable'
 );
 
-const vehicleProxy = createServiceProxy(config.vehicleServiceUrl, 'Vehicle catalogue is unavailable');
+const vehicleProxy = createServiceProxy(config.vehicleServiceUrl, 'Vehicle catalogue is unavailable', proxyReq => {
+  proxyReq.removeHeader('authorization');
+  proxyReq.removeHeader('cookie');
+  if (process.env.BMW_DOCKER === '1') proxyReq.removeHeader('origin');
+});
 app.get(['/api/v1/vehicles', '/api/v1/vehicles/search', '/api/v1/vehicles/compare',
   '/api/v1/vehicles/:id', '/api/v1/categories', '/api/v1/dealerships',
   '/api/v1/models/:modelId/stocks'], vehicleProxy);
@@ -179,6 +178,7 @@ app.use('/api/users/:clientId/notifications', requireIdentity, rustServiceProxy)
 
 app.use((_req, res) => res.status(404).json({ message: 'Gateway route not found' }));
 
-const server = app.listen(config.port, '127.0.0.1', () => {
+const server = app.listen(config.port, process.env.BMW_DOCKER === '1' ? '0.0.0.0' : '127.0.0.1', () => {
+  config.port = server.address().port;
   console.log(`API gateway listening at http://127.0.0.1:${server.address().port}`);
 });

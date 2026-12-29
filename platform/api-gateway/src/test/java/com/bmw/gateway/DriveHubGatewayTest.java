@@ -49,6 +49,7 @@ class DriveHubGatewayTest {
             exchange.close();
         });
         stub.start();
+        properties.add("drivehub.directory-port", () -> stub.getAddress().getPort());
         String url = "http://127.0.0.1:" + stub.getAddress().getPort();
         properties.add("spring.cloud.discovery.client.simple.instances.user-management-service[0].uri", () -> url);
         properties.add("spring.security.oauth2.resourceserver.jwt.jwk-set-uri", () -> url + "/keys");
