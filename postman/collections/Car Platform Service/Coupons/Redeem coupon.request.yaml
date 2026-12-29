@@ -1,0 +1,20 @@
+$kind: http-request
+method: POST
+url: '{{base_url}}/api/users/:client_id/coupons/redeem'
+order: 2000
+pathVariables:
+  - key: client_id
+    value: '{{client_id}}'
+headers:
+  - key: x-authenticated-client-id
+    value: '{{client_id}}'
+  - key: x-internal-auth-secret
+    value: '{{auth_proxy_secret}}'
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "offerId": "{{offer_id}}"
+    }

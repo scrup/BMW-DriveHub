@@ -1,0 +1,12 @@
+$kind: http-request
+method: GET
+url: '{{base_url}}/api/users/:client_id/coupons'
+order: 1000
+pathVariables:
+  - key: client_id
+    value: '{{client_id}}'
+headers:
+  - key: x-authenticated-client-id
+    value: '{{client_id}}'
+  - key: x-internal-auth-secret
+    value: '{{auth_proxy_secret}}'

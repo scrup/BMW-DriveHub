@@ -1,0 +1,98 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+}
+
+:root {
+  --background: #ffffff;
+  --foreground: #0b0d12;
+  --card: #ffffff;
+  --card-foreground: #0b0d12;
+  --popover: #ffffff;
+  --popover-foreground: #0b0d12;
+  --primary: #1c69d4;
+  --primary-foreground: #ffffff;
+  --secondary: #f4f5f7;
+  --secondary-foreground: #141820;
+  --muted: #f4f5f7;
+  --muted-foreground: #5a6270;
+  --accent: #eef2f8;
+  --accent-foreground: #141820;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --border: #e4e7ec;
+  --input: #d0d5dd;
+  --ring: #1c69d4;
+  --radius: 0.5rem;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #07090e;
+  --foreground: #f3f5f8;
+  --card: #0e121b;
+  --card-foreground: #f3f5f8;
+  --popover: #0e121b;
+  --popover-foreground: #f3f5f8;
+  --primary: #2577e8;
+  --primary-foreground: #ffffff;
+  --secondary: #151b26;
+  --secondary-foreground: #e6ebf2;
+  --muted: #151b26;
+  --muted-foreground: #94a3b8;
+  --accent: #1a2333;
+  --accent-foreground: #f3f5f8;
+  --destructive: #ef4444;
+  --destructive-foreground: #ffffff;
+  --border: #1e2533;
+  --input: #273042;
+  --ring: #2b7de9;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-display);
+  }
+
+  * {
+    border-color: var(--border);
+  }
+
+  select option {
+    background-color: var(--card);
+    color: var(--foreground);
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}

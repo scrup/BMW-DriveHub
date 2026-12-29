@@ -1,0 +1,16 @@
+$kind: collection
+name: Car Platform Service
+description: |-
+  Rust (Axum) service for loyalty coupons and promotion campaigns.
+  Requests must come through a trusted gateway: coupon routes need x-authenticated-client-id and x-internal-auth-secret; campaign routes need x-authenticated-role ADMIN and x-internal-auth-secret.
+variables:
+  - key: base_url
+    value: 'http://127.0.0.1:3006'
+  - key: client_id
+    value: '00000000-0000-0000-0000-000000000001'
+  - key: offer_id
+    value: '00000000-0000-0000-0000-000000000002'
+  - key: campaign_id
+    value: '00000000-0000-0000-0000-000000000003'
+  - key: auth_proxy_secret
+    value: 6e7655b22ae45622aa6580e469896b84454a6ea16d7f7f2261343f21cc56736a

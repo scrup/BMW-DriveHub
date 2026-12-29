@@ -1,0 +1,26 @@
+$kind: http-request
+method: PUT
+url: '{{base_url}}/api/campaigns/:id'
+order: 3000
+pathVariables:
+  - key: id
+    value: '{{campaign_id}}'
+headers:
+  - key: x-authenticated-role
+    value: ADMIN
+  - key: x-internal-auth-secret
+    value: '{{auth_proxy_secret}}'
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Spring Service Promotion",
+      "description": "Updated description",
+      "detail": "Valid for all service centers",
+      "startDate": "2027-03-01T00:00:00Z",
+      "endDate": "2027-05-31T23:59:59Z",
+      "status": "ACTIVE",
+      "targetSegment": "OR"
+    }
