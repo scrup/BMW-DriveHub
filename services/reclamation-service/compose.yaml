@@ -1,0 +1,42 @@
+services:
+  reclamation-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: reclamation-service
+    restart: unless-stopped
+    env_file:
+      - .env.docker
+    environment:
+      PORT: ${PORT:-3005}
+      NODE_ENV: production
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000,http://localhost:3001}
+      MONGODB_URI: ${MONGODB_URI}
+      JWT_SECRET: ${JWT_SECRET}
+      KEYCLOAK_ISSUER: ${KEYCLOAK_ISSUER}
+      KEYCLOAK_JWKS_URL: ${KEYCLOAK_JWKS_URL}
+      KEYCLOAK_AUDIENCE: ${KEYCLOAK_AUDIENCE}
+      AUTH_PROXY_SECRET: ${AUTH_PROXY_SECRET:-}
+      UPLOAD_DIR: /app/uploads
+      MAX_FILE_SIZE_MB: ${MAX_FILE_SIZE_MB:-5}
+      ALLOWED_MIME_TYPES: ${ALLOWED_MIME_TYPES:-image/jpeg,image/png,image/webp,application/pdf,text/plain}
+      MAX_SUIVIS_PER_RECLAMATION: ${MAX_SUIVIS_PER_RECLAMATION:-100}
+      MAX_PIECES_JOINTES_PER_RECLAMATION: ${MAX_PIECES_JOINTES_PER_RECLAMATION:-10}
+    ports:
+      - "127.0.0.1:3005:3005"
+    volumes:
+      - ./uploads:/app/uploads
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - bmw-drivehub-net
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3005/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+networks:
+  bmw-drivehub-net:
+    external: true

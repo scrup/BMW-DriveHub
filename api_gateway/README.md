@@ -13,9 +13,21 @@ For first-time local setup, run Keycloak first so its realm is imported, then st
 
 Routes:
 
+- `/api/maintenance` supports two explicit upstream authentication modes. The browser always sends a valid gateway JWT. The default `MAINTENANCE_AUTH_MODE=jwt` also requires the Maintenance audience. With `MAINTENANCE_AUTH_MODE=proxy`, set a distinct `MAINTENANCE_PROXY_SECRET` (32 or more visible ASCII characters without spaces) and use HTTPS or a loopback tunnel. The gateway sends only the internal secret, verified subject and role as authentication headers. The explicit development exception in `start-maintenance-wifi.ps1` permits plaintext proxy headers only to 192.168.0.151:8084 on Garfield 2. See [Maintenance setup](../docs/maintenance.md).
+
+- `/api/v1/reservations-orders` uses `RESERVATION_SERVICE_URL` (default `http://127.0.0.1:3001`). Set `RESERVATION_PROXY_SECRET` to the value the NestJS service expects in `x-internal-auth-secret`. Use a private, encrypted connection between machines. The gateway forwards the verified subject as `x-authenticated-client-id` and the role as `x-authenticated-role`. NestJS must enforce ownership on individual orders. Analytics and status changes require ADMIN.
+
 - `GET/POST /api/campaigns` and `PUT /api/campaigns/:id`: valid Keycloak token with realm role `ADMIN`.
 - `GET /api/admin/users`: valid Keycloak token with realm role `ADMIN`; proxied to User Management.
 - `GET/POST /api/users/:clientId/coupons`: valid Keycloak token; Rust also checks that the asserted user subject matches `clientId`.
 - `GET /health`: gateway health check.
+- `GET /api/events/:eventId/weather`: public weather for an event, requested by the venue panel.
+- `/api/v1/events` and the related ticket, registration, waiting-list, favorite, calendar, session, feedback, recommendation, analytics and notification routes retain their original methods and paths. Set `EVENT_SERVICE_URL` if Event runs on a port other than `8084`, or set `EUREKA_URL` to resolve an `UP` instance of `EVENT-SERVICE` (HTTP 503 if none available, HTTP 502 if unreachable).
 
 Only the gateway should be exposed to the browser. In production, use HTTPS, keep the Rust service on a private network, and keep `AUTH_PROXY_SECRET` out of browser configuration. The current coupon service requires Keycloak `sub` to equal the UUID in `compte_fidelite.client_id`.
+
+## Weather and venue map
+
+Set `OPENWEATHER_API_KEY` in the gateway's `.env` and restart the gateway to enable weather. Weather uses the same Event Service backend as the other Event routes. `EVENT_TIME_ZONE` must match the event service's configured time zone. The gateway uses OpenWeather's current conditions and five-day forecast APIs. Events without venue coordinates use a labeled city-level weather estimate.
+
+Set latitude and longitude in the event administration form to show an exact marker in the event details. The public OpenStreetMap embed uses the saved coordinates and has no API key. Events without coordinates link to an OpenStreetMap venue search.
