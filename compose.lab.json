@@ -155,9 +155,15 @@
         "SPRING_PROFILES_ACTIVE": "dev",
         "DB_URL": "jdbc:postgresql://catalogue-db:5432/catalogue",
         "DB_USER": "catalogue",
+        "VEHICLE_STOCK_PUBLISH": "true",
+        "VEHICLE_RABBIT_HOST": "rabbit",
+        "RABBIT_VEHICLE_CATALOGUE_PASSWORD": "${RABBIT_VEHICLE_CATALOGUE_PASSWORD:?required}",
         "DB_PASSWORD": "${LAB_CATALOGUE_PASSWORD:?required}"
       },
       "depends_on": {
+        "rabbit": {
+          "condition": "service_healthy"
+        },
         "catalogue-db": {
           "condition": "service_healthy"
         },

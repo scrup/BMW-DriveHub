@@ -4,7 +4,7 @@
 
 La pile Windows déjà lancée répond sur 3000, 8081, 8082, 8083, 8761, 18080 et 18090. Le catalogue lit PostgreSQL local sur 55432. GET /health et GET /api/v1/vehicles répondent 200 sur les deux gateways. Sans jeton, /api/admin/users et /api/admin/supervision répondent 401 sur les deux. Eureka annonce VEHICLE-CATALOGUE-SERVICE, USER-MANAGEMENT-SERVICE et DRIVEHUB-GATEWAY en UP. Detail, stocks par modèle et /health/user-management ont répondu 200 via Spring. Les deux documents OpenAPI répondent 200 via Spring.
 
-Les relais locaux 100.102.13.71 sur 8761 et 8083 ont répondu 200 depuis le PC hôte. Le SSID Garfield 2 était absent. Aucun test depuis un poste distant ni aucune preuve de connexion des cinq collègues. L'état du registre peut être périmé. La supervision ADMIN distingue la sonde HTTP, sa latence et l'enregistrement Eureka. Un résultat inconnu ou non configuré ne confirme aucune connexion. Les modifications de cette branche ne sont pas encore déployées.
+Les relais locaux 100.102.13.71 sur 8761 et 8083 ont répondu 200 depuis le PC hôte. Le SSID Garfield 2 était absent. Aucun test depuis un poste distant ni aucune preuve de connexion des cinq collègues. L'état du registre peut être périmé. La supervision ADMIN distingue la sonde HTTP, sa latence et l'enregistrement Eureka. Un résultat inconnu ou non configuré ne confirme aucune connexion. La supervision RabbitMQ et le diffuseur Vehicle sont actifs sur le poste Windows. La publication automatique a été vérifiée sur un vhost et une base éphémères. Voir [l’alerte de stock](../services/vehicle-service/README.md).
 
 ## Architecture
 
@@ -24,7 +24,9 @@ flowchart LR
   Node -. Wi-Fi ou Tailscale .-> Peers[Services des collègues]
   Peers -. inscription .-> Eureka
   Peers -. Feign en lecture .-> Vehicle
-  Peers -. proposition .-> Broker[(RabbitMQ bmw.events)]
+  Vehicle -->|vehicle.stock.low| Broker[(RabbitMQ bmw.events)]
+  Broker --> Queue[bmw.reservation-order]
+  Queue -. intégration à valider .-> Peers
 ```
 
 ## Matrice cible de moindre privilège
@@ -70,7 +72,7 @@ Les routes suivantes sont internes à Vehicle et exclues du Swagger public. Acti
 - GET /internal/v1/stock-holds/available/{modelId}/{dealershipId} donne les UUID des exemplaires disponibles.
 - PUT /internal/v1/stock-holds/{reservationId}/instances/{instanceId}/{action} sans corps, avec action HOLD, RELEASE ou CONFIRM. Réutiliser le même UUID de réservation en cas de timeout.
 - HOLD produit HELD et RESERVE. RELEASE produit RELEASED et DISPONIBLE. CONFIRM produit CONFIRMED et VENDU. La même transition terminale rejouée restitue son reçu. Une transition incompatible ou un changement d'exemplaire produit 409. Référence absente 404, clé invalide 401. Sans secret valide, les écritures sont désactivées.
-- V9 ajoute les reçus, un index unique partiel et un déclencheur contre les changements concurrents d'un exemplaire détenu. Verrou transactionnel par réservation, verrou de ligne par exemplaire et synchronisation du stock dans la même transaction. Pas de libération temporelle implicite. Définir avec Reservation l'expiration et le rapprochement après échec du paiement. La migration s'appliquera au prochain démarrage du catalogue dev. Ne pas la tester sur les données courantes.
+- V9 ajoute les reçus, un index unique partiel et un déclencheur contre les changements concurrents d'un exemplaire détenu. Verrou transactionnel par réservation, verrou de ligne par exemplaire et synchronisation du stock dans la même transaction. Pas de libération temporelle implicite. Définir avec Reservation l'expiration et le rapprochement après échec du paiement. Les migrations V9 et V10 sont appliquées localement. Ne pas la tester sur les données courantes.
 
 ```mermaid
 sequenceDiagram
@@ -115,7 +117,7 @@ sequenceDiagram
 - Importer [la collection Postman](../postman/DriveHub-global.postman_collection.json). Définir adminToken et customerToken dans un environnement local privé. Exécuter Catalogue avant Détail. Réserver le dernier dossier aux pairs raccordés.
 - Hors ligne, lancer `node --test api_gateway/test/offline-supervision.test.js`, `python infra/rabbitmq/configure.py`, `mvn -f platform/api-gateway/pom.xml -Dtest=OfflineSecurityTest test` et `mvn -f shared/vehicle-client/pom.xml test-compile`. Côté React, npm.cmd run lint et npm.cmd run build depuis front.
 - Sur ce PC Windows, `python services/vehicle-service/check-stock-offline.py` utilise les binaires PostgreSQL déjà présents en mode mono-utilisateur dans un répertoire temporaire. Les neuf migrations, l'unicité des réservations actives et la protection contre UPDATE et DELETE ont été vérifiées ainsi. Cette vérification SQL ne couvre pas deux connexions simultanées.
-- Bilan local de la branche au 29 décembre 2026. 62 tests Vehicle, 5 User Management, un test Spring Security avec décodeur de test et 5 tests Node hors ligne réussis. TypeScript, build Vite et compilation Maven du client Feign réussis. Le test de panne simule le transport. Docker, AMQP et la collection Postman n'ont pas été exécutés.
+- Bilan local de la branche au 29 décembre 2026. 62 tests Vehicle, 5 User Management, un test Spring Security avec décodeur de test et 5 tests Node hors ligne réussis. TypeScript, build Vite et compilation Maven du client Feign réussis. Le test de panne simule le transport. RabbitMQ a été testé dans Docker. La pile Compose complète et la collection Postman restent à valider.
 - Après accord pour les ports de test locaux, exécuter les suites complètes Node et Spring. Pour StockServiceIT, utiliser exclusivement PostgreSQL de test vierge avec CATALOGUE_TEST_URL, CATALOGUE_TEST_USER et CATALOGUE_TEST_PASSWORD dédiés. Lancer `mvn -f services/vehicle-service/pom.xml -Dtest=StockServiceIT test`. Vérifier un seul gagnant, le rejeu et les quantités.
 - Sur le laboratoire uniquement, observer /admin/supervision avant arrêt d'un service, pendant son absence puis après reprise. Vérifier le décalage entre santé et registre et le retour des données. Ne jamais arrêter un service partagé sans accord.
 - [Client Feign et exemples](../shared/vehicle-client/README.md) · [Laboratoire Docker](../infra/docker/README.md) · [RabbitMQ](../infra/rabbitmq/README.md).
