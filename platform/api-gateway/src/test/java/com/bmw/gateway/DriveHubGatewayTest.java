@@ -1,0 +1,135 @@
+package com.bmw.gateway;
+
+import com.nimbusds.jose.*;
+import com.nimbusds.jose.crypto.RSASSASigner;
+import com.nimbusds.jose.jwk.*;
+import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
+import com.nimbusds.jwt.*;
+import com.sun.net.httpserver.HttpServer;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.reactive.server.WebTestClient;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {"eureka.client.enabled=false", "spring.cloud.loadbalancer.retry.enabled=false"})
+class DriveHubGatewayTest {
+    private static HttpServer stub;
+    private static RSAKey key;
+    @Autowired WebTestClient client;
+
+    @DynamicPropertySource
+    static void setup(DynamicPropertyRegistry properties) throws Exception {
+        key = new RSAKeyGenerator(2048).keyID("test").generate();
+        stub = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        stub.createContext("/", exchange -> {
+            var headers = exchange.getRequestHeaders();
+            boolean directory = exchange.getRequestURI().getPath().startsWith("/api/admin/users");
+            boolean leaked = directory != headers.containsKey("Authorization") || headers.containsKey("Cookie")
+                    || headers.containsKey("X-Authenticated-Role") || headers.containsKey("X-Internal-Auth-Secret");
+            String body = exchange.getRequestURI().getPath().equals("/keys")
+                    ? new JWKSet(key.toPublicJWK()).toString() : "{}";
+            if (exchange.getRequestURI().getPath().equals("/v3/api-docs")) {
+                body = """
+                    {"openapi":"3.1.0","servers":[{"url":"http://private"}],
+                     "paths":{"/api/v1/vehicles":{"get":{},"post":{}},
+                              "/api/admin/users":{"get":{"servers":[{"url":"http://private"}]}}}}
+                    """;
+            }
+            byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type","application/json");
+            exchange.getResponseHeaders().set("Access-Control-Allow-Origin","http://localhost:3000");
+            exchange.sendResponseHeaders(leaked ? 400 : 200, bytes.length);
+            exchange.getResponseBody().write(bytes);
+            exchange.close();
+        });
+        stub.start();
+        String url = "http://127.0.0.1:" + stub.getAddress().getPort();
+        properties.add("spring.cloud.discovery.client.simple.instances.user-management-service[0].uri", () -> url);
+        properties.add("spring.security.oauth2.resourceserver.jwt.jwk-set-uri", () -> url + "/keys");
+        properties.add("spring.cloud.discovery.client.simple.instances.vehicle-catalogue-service[0].uri", () -> url);
+    }
+
+    @AfterAll static void stop() { if (stub != null) stub.stop(0); }
+
+    String token(String role, String audience) throws Exception {
+        var claims = new JWTClaimsSet.Builder().issuer("http://localhost:8081/realms/car-platform")
+            .audience(audience).subject("test").issueTime(new Date())
+            .expirationTime(new Date(System.currentTimeMillis() + 60000))
+            .claim("realm_access", Map.of("roles", List.of(role))).build();
+        var jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID("test").build(), claims);
+        jwt.sign(new RSASSASigner(key));
+        return jwt.serialize();
+    }
+
+    @Test void directoryUsesDiscoveredPortAndForwardsOnlyVerifiedBearer() throws Exception {
+        client.get().uri("/api/admin/users?max=1")
+            .header("Authorization","Bearer " + token("ADMIN","car-platform-gateway"))
+            .header("X-Authenticated-Role","ADMIN").cookie("session","test")
+            .exchange().expectStatus().isOk().expectHeader().valueEquals("X-DriveHub-Route","directory-eureka");
+        client.get().uri("/api/admin/users")
+            .header("Authorization","Bearer " + token("CUSTOMER","car-platform-gateway"))
+            .exchange().expectStatus().isForbidden();
+        client.get().uri("/health/user-management").exchange().expectStatus().isOk()
+            .expectHeader().valueEquals("X-DriveHub-Route","directory-eureka");
+    }
+
+    @Test void swaggerDiscoversBothServicesWithoutPassingBearer() throws Exception {
+        client.get().uri("/swagger-ui/index.html").exchange().expectStatus().isOk();
+        client.get().uri("/v3/api-docs/swagger-config").exchange().expectStatus().isOk()
+            .expectBody().jsonPath("$.urls.length()").isEqualTo(2);
+        for (String name : List.of("vehicle-catalogue","user-management")) {
+            client.get().uri("/v3/api-docs/" + name)
+                .header("Authorization","Bearer " + token("ADMIN","car-platform-gateway"))
+                .exchange().expectStatus().isOk().expectBody()
+                .jsonPath("$.servers[0].url").isEqualTo("/")
+                .jsonPath("$.components.securitySchemes.bearerAuth.scheme").isEqualTo("bearer")
+                .jsonPath("$.paths['/api/v1/vehicles'].get.security").isEmpty()
+                .jsonPath("$.paths['/api/v1/vehicles'].post.security[0].bearerAuth").isArray()
+                .jsonPath("$.paths['/api/admin/users'].get.servers").doesNotExist()
+                .jsonPath("$.paths['/api/admin/users'].get.responses['403']").exists();
+        }
+    }
+
+    @Test void publicCatalogueUsesDiscovery() {
+        client.get().uri("/api/v1/vehicles?page=1").header("Origin","http://localhost:3000")
+            .exchange().expectStatus().isOk()
+            .expectHeader().valueEquals("Access-Control-Allow-Origin","http://localhost:3000")
+            .expectHeader().valueEquals("X-DriveHub-Route","catalogue-eureka");
+    }
+    @Test void anonymousRequestsAreRejected() {
+        for (String path : List.of("/api/admin/users", "/api/admin/supervision", "/api/v1/stocks",
+                "/api/maintenance", "/api/v1/reservations-orders", "/api/loyalty/tiers")) {
+            client.get().uri(path).exchange().expectStatus().isUnauthorized();
+        }
+        client.post().uri("/api/v1/vehicles").exchange().expectStatus().isUnauthorized();
+    }
+    @Test void wrongAudienceIsRejected() throws Exception {
+        client.get().uri("/api/v1/stocks").header("Authorization","Bearer " + token("ADMIN","other"))
+            .exchange().expectStatus().isUnauthorized();
+    }
+    @Test void customerIsForbidden() throws Exception {
+        client.get().uri("/api/v1/stocks").header("Authorization","Bearer " + token("CUSTOMER","car-platform-gateway"))
+            .exchange().expectStatus().isForbidden();
+    }
+    @Test void adminCanReadWithoutLeakingIdentityToCatalogue() throws Exception {
+        client.get().uri("/api/v1/stocks").header("Authorization","Bearer " + token("ADMIN","car-platform-gateway"))
+            .header("X-Authenticated-Role","ADMIN").header("X-Internal-Auth-Secret","test")
+            .cookie("session","test").exchange().expectStatus().isOk();
+    }
+    @Test void disallowOtherOrigins() {
+        client.get().uri("/api/v1/vehicles").header("Origin","https://other.example")
+            .exchange().expectStatus().isForbidden();
+    }
+    @Test void preflightIsAllowedForReact() {
+        client.options().uri("/api/admin/users").header("Origin","http://localhost:3000")
+            .header("Access-Control-Request-Method","GET").header("Access-Control-Request-Headers","authorization")
+            .exchange().expectStatus().is2xxSuccessful()
+            .expectHeader().valueEquals("Access-Control-Allow-Origin","http://localhost:3000");
+    }
+}

@@ -12,6 +12,8 @@ Show-BmwCheck 'Keycloak (8081)' ([bool](Read-BmwEndpoint $auth).issuer)
 $users=(Read-BmwEndpoint 'http://127.0.0.1:8082/health').status
 if ($users -eq 'NOT_CONFIGURED') { 'User Management (8082)         ACTIF - COMPTE DE SERVICE NON CONFIGURE' }
 else { Show-BmwCheck 'User Management (8082)' ($users -eq 'ok') 'PROCESSUS OK' }
+$directory=(Read-BmwEndpoint "$registry/USER-MANAGEMENT-SERVICE").application.instance
+Show-BmwCheck 'Annonce Users dans Eureka' ([bool]($directory | Where-Object { $_.status -eq 'UP' -and $_.hostName -eq '127.0.0.1' })) 'UP' 'ABSENTE OU IP INCORRECTE'
 Show-BmwCheck 'Eureka (8761)' ($null -ne (Read-BmwEndpoint $registry).applications)
 $pg="$env:LOCALAPPDATA\BMWCatalogue\pgsql\bin\pg_isready.exe"
 if (Test-Path $pg) {
@@ -21,6 +23,12 @@ if (Test-Path $pg) {
 $vehicles=Read-BmwEndpoint $catalogue
 Show-BmwCheck 'Vehicle (8083)' ($null -ne $vehicles.total) "OK - $($vehicles.total) vehicules"
 Show-BmwCheck 'Gateway (18080)' ((Read-BmwEndpoint $health).status -eq 'ok')
+if (Test-BmwTcp '127.0.0.1' 18090) {
+    Show-BmwCheck 'Spring Gateway (18090)' ((Read-BmwEndpoint 'http://127.0.0.1:18090/health').service -eq 'drivehub-gateway')
+    Show-BmwCheck 'Users via Spring / Eureka' ((Read-BmwEndpoint 'http://127.0.0.1:18090/health/user-management').status -eq 'ok')
+    $springVehicles=Read-BmwEndpoint 'http://127.0.0.1:18090/api/v1/vehicles'
+    Show-BmwCheck 'Vehicle via Spring / Eureka' ($null -ne $springVehicles.total) "OK - $($springVehicles.total) vehicules"
+}
 $via=Read-BmwEndpoint 'http://127.0.0.1:18080/api/v1/vehicles'
 Show-BmwCheck 'Vehicle via Gateway' ($null -ne $via.total) "OK - $($via.total) vehicules"
 Show-BmwCheck 'Frontend (3000)' ((Read-BmwEndpoint $front) -match 'id="root"')

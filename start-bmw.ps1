@@ -54,6 +54,7 @@ try {
         throw 'Base Keycloak locale absente. Aucune initialisation automatique.'
     }
     Start-BmwPart Keycloak { (Read-BmwEndpoint $auth).issuer } $env:ComSpec '/d /c bin\kc.bat start-dev --http-host=127.0.0.1 --http-port=8081' $kc
+    Start-BmwPart Eureka { (Read-BmwEndpoint $registry).applications } $env:ComSpec '/d /c mvnw.cmd spring-boot:run' "$repo\infra\eureka-server"
     $users="$repo\services\user-management-service"
     $userHealth={ (Read-BmwEndpoint 'http://127.0.0.1:8082/health').status -in 'ok','NOT_CONFIGURED' }
     try {
@@ -62,7 +63,6 @@ try {
             Write-Warning 'User Management actif, acces annuaire bloque : compte de service non configure.'
         }
     } catch { Write-Warning "User Management : $($_.Exception.Message)" }
-    Start-BmwPart Eureka { (Read-BmwEndpoint $registry).applications } $env:ComSpec '/d /c mvnw.cmd spring-boot:run' "$repo\infra\eureka-server"
     if (!(Test-BmwTcp '127.0.0.1' 55432)) {
         if ($Plan) {Write-Host '[PLAN] Demarrer PostgreSQL'}
         else { & "$repo\services\vehicle-service\catalogue.ps1" start }

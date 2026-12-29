@@ -1,9 +1,19 @@
 # Only this service and its Maven child receive the local service-account secret.
 $ErrorActionPreference = 'Stop'
 $path = Join-Path $env:LOCALAPPDATA 'BMWCatalogue\identity\user-management.xml'
+$oldJava = $env:JAVA_HOME
+$oldPath = $env:Path
 $previous = $env:KEYCLOAK_ADMIN_CLIENT_SECRET
 Push-Location $PSScriptRoot
 try {
+    $common = Join-Path $PSScriptRoot '..\..\bmw-common.ps1'
+    if (Test-Path $common) {
+        . $common
+        if (Test-Path "$jdk\bin\java.exe") {
+            $env:JAVA_HOME = $jdk
+            $env:Path = "$jdk\bin;$oldPath"
+        }
+    }
     if ([string]::IsNullOrWhiteSpace($previous) -and (Test-Path -LiteralPath $path)) {
         $client = Import-Clixml -LiteralPath $path
         if ($client.UserName -ne 'car-platform-user-management') { throw 'Compte de service inattendu.' }
@@ -17,5 +27,7 @@ try {
     if ($LASTEXITCODE) {throw 'User Management failed.'}
 } finally {
     $env:KEYCLOAK_ADMIN_CLIENT_SECRET = $previous
+    $env:JAVA_HOME = $oldJava
+    $env:Path = $oldPath
     Pop-Location
 }

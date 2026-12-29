@@ -1,8 +1,11 @@
 spring:
+  application:
+    name: user-management-service
   config:
     import: optional:file:.env[.properties]
 
 server:
+  address: 127.0.0.1
   port: ${PORT:8082}
 
 keycloak:
@@ -14,3 +17,22 @@ keycloak:
     realm: ${KEYCLOAK_ADMIN_REALM:car-platform}
     client-id: ${KEYCLOAK_ADMIN_CLIENT_ID:car-platform-user-management}
     client-secret: ${KEYCLOAK_ADMIN_CLIENT_SECRET:}
+
+eureka:
+  client:
+    enabled: ${EUREKA_ENABLED:true}
+    service-url:
+      defaultZone: http://127.0.0.1:8761/eureka/
+    register-with-eureka: true
+    fetch-registry: false
+  instance:
+    hostname: localhost
+    ip-address: 127.0.0.1
+    prefer-ip-address: true
+    instance-id: ${spring.application.name}:${server.port}
+    health-check-url-path: /health
+    status-page-url-path: /health
+
+springdoc:
+  paths-to-match: /api/admin/users, /api/admin/users/**
+  default-produces-media-type: application/json

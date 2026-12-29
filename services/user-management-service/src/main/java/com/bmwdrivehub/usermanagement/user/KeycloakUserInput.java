@@ -1,5 +1,6 @@
 package com.bmwdrivehub.usermanagement.user;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
@@ -11,6 +12,7 @@ public record KeycloakUserInput(
         @Size(max = 100) String lastName,
         @Email @Size(max = 255) String email,
         boolean enabled,
-        @NotBlank @Pattern(regexp = "ADMIN|CUSTOMER") String role,
+        @Schema(allowableValues = {"ADMIN", "CUSTOMER"}) @NotBlank @Pattern(regexp = "ADMIN|CUSTOMER") String role,
+        @Schema(format = "password", accessMode = Schema.AccessMode.WRITE_ONLY)
         @Size(max = 128) String password) {
 }
