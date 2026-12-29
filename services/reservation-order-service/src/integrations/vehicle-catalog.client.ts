@@ -1,7 +1,7 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
-  Logger,
   ServiceUnavailableException,
 } from '@nestjs/common';
 
@@ -17,76 +17,52 @@ const UUID_REGEX =
 /**
  * Synchronous HTTP client for querying vehicle-service when resolving authoritative
  * vehicle metadata (model, year, price) during reservation/order creation.
+ * Never falls back to the values sent by the client.
  */
 @Injectable()
 export class VehicleCatalogClient {
-  private readonly logger = new Logger(VehicleCatalogClient.name);
-
-  async getVehicleSummary(vehicleId: string): Promise<VehicleSummary | null> {
+  async getVehicleSummary(vehicleId: string): Promise<VehicleSummary> {
     if (!UUID_REGEX.test(vehicleId)) {
-      return null;
+      throw new BadRequestException('Invalid vehicle id.');
     }
 
     const baseUrl = (process.env.VEHICLE_SERVICE_URL ?? 'http://127.0.0.1:8083').replace(
       /\/+$/,
       '',
     );
-    const strict = process.env.VEHICLE_SERVICE_STRICT === 'true';
 
-    try {
-      const response = await fetch(`${baseUrl}/api/v1/vehicles/${vehicleId}`, {
-        method: 'GET',
-        headers: { Accept: 'application/json' },
-        signal: AbortSignal.timeout(2500),
-      });
+    // One read plus a single retry.
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        const res = await fetch(`${baseUrl}/api/v1/vehicles/${vehicleId}`, {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+          signal: AbortSignal.timeout(2500),
+        });
 
-      if (response.status === 404) {
-        throw new BadRequestException('Selected vehicle was not found in Vehicle Service.');
-      }
+        if (res.status === 404) throw new BadRequestException('Vehicle not found.');
+        if (res.status === 409) throw new ConflictException('Vehicle not available.');
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
-      if (!response.ok) {
-        const message = `Vehicle Service returned status ${response.status} for vehicle ${vehicleId}.`;
-        if (strict) {
-          throw new ServiceUnavailableException(message);
+        const data = (await res.json()) as {
+          model?: unknown;
+          year?: unknown;
+          price?: unknown;
+        };
+        const price = Number(data.price);
+
+        if (typeof data.model !== 'string' || typeof data.year !== 'number' || !(price > 0)) {
+          throw new Error('Unexpected response');
         }
-        this.logger.warn(message);
-        return null;
-      }
 
-      const data = (await response.json()) as {
-        model?: unknown;
-        year?: unknown;
-        price?: unknown;
-      };
-
-      if (
-        typeof data.model !== 'string' ||
-        typeof data.year !== 'number' ||
-        (typeof data.price !== 'number' && typeof data.price !== 'string')
-      ) {
-        return null;
+        return { model: data.model, year: data.year, price };
+      } catch (error) {
+        if (error instanceof BadRequestException || error instanceof ConflictException) {
+          throw error;
+        }
       }
-
-      const numericPrice = Number(data.price);
-      if (!Number.isFinite(numericPrice)) {
-        return null;
-      }
-
-      return {
-        model: data.model,
-        year: data.year,
-        price: numericPrice,
-      };
-    } catch (error) {
-      if (error instanceof BadRequestException || error instanceof ServiceUnavailableException) {
-        throw error;
-      }
-      const message = `Unable to reach Vehicle Service at ${baseUrl}; falling back to request payload.`;
-      if (strict) {
-        throw new ServiceUnavailableException(message);
-      }
-      this.logger.warn(message);
-      return null;
     }
+
+    throw new ServiceUnavailableException('Vehicle catalogue is unavailable.');
   }
 }
