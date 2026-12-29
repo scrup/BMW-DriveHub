@@ -131,7 +131,6 @@ export function EventFormDialog({
 
   const handleValid = async (values: EventFormValues) => {
     const payload: BmwEventPayload = {
-      coordinates: editingEvent?.coordinates,
       title: values.title,
       category: values.category,
       status: values.status,

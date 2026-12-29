@@ -28,11 +28,7 @@ export interface BmwEvent {
   timeRange: string;
   location: string;
   city: string;
-<<<<<<< HEAD
-  coordinates?: { latitude: number; longitude: number };
-=======
   coordinates?: EventCoordinates | null;
->>>>>>> origin/Event
   capacity: number;
   registeredCount: number;
   registeredUserIds: string[];
@@ -63,11 +59,7 @@ export interface BmwEventPayload {
   timeRange: string;
   location: string;
   city: string;
-<<<<<<< HEAD
-  coordinates?: { latitude: number; longitude: number };
-=======
   coordinates?: EventCoordinates | null;
->>>>>>> origin/Event
   capacity: number;
   featuredModels: string[];
   imageUrl: string;

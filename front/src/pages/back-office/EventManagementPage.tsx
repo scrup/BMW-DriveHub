@@ -371,7 +371,7 @@ export function EventManagementPage() {
                             variant="ghost"
                             size="sm"
                             aria-label={`Edit ${evt.title}`}
-                            disabled={data.eventReadOnly || evt.status === EventStatus.COMPLETED}
+                            disabled={evt.status === EventStatus.COMPLETED}
                             onClick={() => handleEdit(evt)}
                           >
                             <Edit3 className="h-3.5 w-3.5" />
