@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { registration, probe, requireAdmin } from '../src/supervision.js';
+import { registration, probe, requireAdmin, labRabbit } from '../src/supervision.js';
 
 test('Registry absence, outage and multiple instances are distinct', () => {
   assert.equal(registration(undefined,'EVENT'),'Unknown');
@@ -24,4 +24,17 @@ test('Probe detects loss and recovery using a mock transport',async t=>{
   assert.equal((await probe(url)).state,'up');
   stub.mock.mockImplementationOnce(async()=>Response.json({}));
   assert.equal((await probe(url)).state,'unknown');
+});
+
+test('Local RabbitMQ readiness fails closed without exposing WSL output', async () => {
+  for (const [code,state] of [['ready','up'],['down','down'],['stopped','down'],['denied','unknown'],
+      ['unset','unset'],['unreachable','unknown'],['unexpected output','unknown']]) {
+    const result = await labRabbit(async () => code);
+    assert.equal(result.state,state);
+    assert.ok(result.latency >= 0);
+    assert.ok(!result.detail.includes('unexpected output'));
+  }
+  const failure = await labRabbit(async () => { throw new Error('private diagnostic'); });
+  assert.equal(failure.state,'unknown');
+  assert.ok(!JSON.stringify(failure).includes('private diagnostic'));
 });

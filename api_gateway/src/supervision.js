@@ -1,3 +1,6 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
 import { onTeamWifi } from './teamWifi.js';
 
 const docker = process.env.BMW_DOCKER === '1';
@@ -17,8 +20,36 @@ export function registration(apps, id) {
   return instances.some(i => i?.status === 'UP') ? 'UP' : 'Not UP';
 }
 
+const run = promisify(execFile);
+async function labReadiness() {
+  const cli = process.env.SystemRoot + '\\System32\\wsl.exe';
+  const options = { windowsHide:true, timeout:3200, maxBuffer:4096,
+    cwd:fileURLToPath(new URL('../../infra/rabbitmq/',import.meta.url)) };
+  // Don't start a stopped distribution (and its other containers) on a page refresh.
+  const { stdout } = await run(cli,['--list','--running','--quiet'],{ ...options,timeout:1200 });
+  if (!stdout.replaceAll('\0','').split(/\s+/).includes('Ubuntu')) return 'stopped';
+  const result = await run(cli,['-d','Ubuntu','--','python3','-I','-B','readiness.py'],options);
+  return result.stdout.trim();
+}
+
+export async function labRabbit(read = labReadiness) {
+  const start = performance.now();
+  let code;
+  try { code = await read(); } catch { code = 'unreachable'; }
+  const states = new Map([
+    ['ready',['up','Readiness HTTP 200']],
+    ['down',['down','Not ready · HTTP 503']],
+    ['denied',['unknown','Monitor access denied']],
+    ['unset',['unset','Monitor not configured']],
+    ['stopped',['down','Ubuntu WSL stopped']],
+  ]);
+  const [state,detail] = states.get(code) ?? ['unknown','Monitor unreachable'];
+  return { state, detail, latency:Math.round(performance.now()-start) };
+}
+
 async function rabbit() {
   const password = process.env.RABBIT_MONITOR_PASSWORD;
+  if (!password && !docker && process.platform === 'win32') return labRabbit();
   if (!password) return {state:'unset',detail:'Monitor not configured'};
   const host = docker ? 'rabbit' : '127.0.0.1';
   const start = performance.now();

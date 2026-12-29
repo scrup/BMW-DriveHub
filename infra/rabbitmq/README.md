@@ -11,7 +11,7 @@ Depuis la racine du dépôt dans PowerShell, utiliser ces commandes séparément
 .\infra\rabbitmq\lab.ps1 stop
 ```
 
-Le script sélectionne uniquement rabbit dans compose.lab.json et ajoute une publication AMQP sur 127.0.0.1:5672. Gestion sur http://127.0.0.1:25672/ (port interne 15672). Le vhost applicatif est drivehub. Le compte bootstrap est réservé à l'administration. Les six applications ont des comptes distincts. Aucun accès externe par Wi-Fi ou Tailscale. La supervision Node hors Docker attend un autre port par défaut et un mot de passe monitor. Le script utilise le contrôle de santé directement, sans reconfigurer la Gateway.
+Le script sélectionne uniquement rabbit dans compose.lab.json et ajoute une publication AMQP sur 127.0.0.1:5672. Gestion sur http://127.0.0.1:25672/ (port interne 15672). Le vhost applicatif est drivehub. Le compte bootstrap est réservé à l'administration. Les six applications ont des comptes distincts. Aucun accès externe par Wi-Fi ou Tailscale. Sous Windows, la supervision ADMIN appelle readiness.py dans Ubuntu lorsque la distribution tourne. Seul le résultat de la sonde revient à Node. Aucune clé ne quitte Ubuntu pendant cette vérification. Si RABBIT_MONITOR_PASSWORD est déjà défini dans Node, la sonde explicite sur 15672 garde la priorité.
 
 Docker Engine et Compose sont dans Ubuntu. Les commandes Windows équivalentes commencent par `wsl.exe -d Ubuntu -- docker`. Le lancement maintient WSL actif via docker wait jusqu'à l'arrêt du conteneur. Après redémarrage de Windows, utiliser start. Les autres conteneurs configurés pour démarrer automatiquement dans cette distribution peuvent également démarrer. Ne pas arrêter globalement WSL ou Docker pour couper ce broker.
 
