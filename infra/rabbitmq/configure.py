@@ -43,7 +43,7 @@ for file in sorted(folder.glob("*.schema.json")):
 assert len(ids) == 10
 assert all(key in sum(PUBLISH.values(), []) for keys in SUBSCRIPTIONS.values() for key in keys)
 print("10 contracts checked. Producers and subscriptions resolved.")
-if sys.argv[1:] != ["--apply"]:
+if __name__ == "__main__" and sys.argv[1:] != ["--apply"]:
     sys.exit(0 if len(sys.argv) == 1 else 2)
 
 users = {name: os.environ["RABBIT_" + name.upper().replace("-", "_") + "_PASSWORD"]
@@ -72,22 +72,30 @@ def put(path, body, method="PUT"):
 def allowed(keys):
     return "^(" + "|".join(map(re.escape, keys)) + ")$" if keys else "(?!)"
 
-put("vhosts/drivehub", {})
-for exchange, kind in [("bmw.events","topic"), ("bmw.dead","direct")]:
-    put("exchanges/drivehub/" + exchange, dict(type=kind, durable=True, auto_delete=False, internal=False, arguments={}))
-for name, secret in users.items():
-    put("users/" + name, dict(password=secret, tags="monitoring" if name == "monitor" else ""))
-    keys = SUBSCRIPTIONS.get(name, [])
-    queue = "bmw." + name
-    if keys:
-        for q, args in [(queue+".dead", {}), (queue, {"x-delivery-limit":3, "x-dead-letter-exchange":"bmw.dead",
-                                                     "x-dead-letter-routing-key":queue})]:
-            put("queues/drivehub/"+q, dict(durable=True, auto_delete=False, arguments={"x-queue-type":"quorum", **args}))
-        put("bindings/drivehub/e/bmw.dead/q/"+queue+".dead", dict(routing_key=queue, arguments={}), "POST")
-        for key in keys:
-            put("bindings/drivehub/e/bmw.events/q/"+queue, dict(routing_key=key, arguments={}), "POST")
-    put("permissions/drivehub/"+name, dict(configure=allowed([]), write=allowed(["bmw.events"] if name in PUBLISH else []),
-                                          read=allowed([queue] if keys else [])))
-    if name in PUBLISH:
-        put("topic-permissions/drivehub/"+name, dict(exchange="bmw.events", write=allowed(PUBLISH[name]), read=allowed([])))
-print("Dedicated vhost configured.")
+def provision(vhost, create_users=False):
+    if not re.fullmatch(r"drivehub(-test-[a-f0-9]{32})?", vhost):
+        raise ValueError("Unexpected vhost")
+    put(f"vhosts/{vhost}", {})
+    put(f"permissions/{vhost}/bootstrap", dict(configure=".*",read=".*",write=".*"))
+    for exchange, kind in [("bmw.events","topic"), ("bmw.dead","direct")]:
+        put(f"exchanges/{vhost}/" + exchange, dict(type=kind, durable=True, auto_delete=False, internal=False, arguments={}))
+    for name, secret in users.items():
+        if create_users:
+            put(f"users/" + name, dict(password=secret, tags="monitoring" if name == "monitor" else ""))
+        keys = SUBSCRIPTIONS.get(name, [])
+        queue = "bmw." + name
+        if keys:
+            for q, args in [(queue+".dead", {}), (queue, {"x-delivery-limit":3, "x-dead-letter-exchange":"bmw.dead",
+                                                         "x-dead-letter-routing-key":queue})]:
+                put(f"queues/{vhost}/"+q, dict(durable=True, auto_delete=False, arguments={"x-queue-type":"quorum", **args}))
+            put(f"bindings/{vhost}/e/bmw.dead/q/"+queue+".dead", dict(routing_key=queue, arguments={}), "POST")
+            for key in keys:
+                put(f"bindings/{vhost}/e/bmw.events/q/"+queue, dict(routing_key=key, arguments={}), "POST")
+        put(f"permissions/{vhost}/"+name, dict(configure=allowed([]), write=allowed(["bmw.events"] if name in PUBLISH else []),
+                                              read=allowed([queue] if keys else [])))
+        if name in PUBLISH:
+            put(f"topic-permissions/{vhost}/"+name, dict(exchange="bmw.events", write=allowed(PUBLISH[name]), read=allowed([])))
+    print("Dedicated vhost configured.")
+
+if __name__ == "__main__":
+    provision("drivehub",create_users=True)

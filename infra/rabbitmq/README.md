@@ -1,5 +1,26 @@
 # RabbitMQ de développement
 
+## Broker seul sous Windows avec Ubuntu WSL 2
+
+Depuis la racine du dépôt dans PowerShell, utiliser ces commandes séparément selon le besoin.
+
+```powershell
+.\infra\rabbitmq\lab.ps1 start
+.\infra\rabbitmq\lab.ps1 status
+.\infra\rabbitmq\lab.ps1 test
+.\infra\rabbitmq\lab.ps1 stop
+```
+
+Le script sélectionne uniquement rabbit dans compose.lab.json et ajoute une publication AMQP sur 127.0.0.1:5672. Gestion sur http://127.0.0.1:25672/ (port interne 15672). Le vhost applicatif est drivehub. Le compte bootstrap est réservé à l'administration. Les six applications ont des comptes distincts. Aucun accès externe par Wi-Fi ou Tailscale. La supervision Node hors Docker attend un autre port par défaut et un mot de passe monitor. Le script utilise le contrôle de santé directement, sans reconfigurer la Gateway.
+
+Docker Engine et Compose sont dans Ubuntu. Les commandes Windows équivalentes commencent par `wsl.exe -d Ubuntu -- docker`. Le lancement maintient WSL actif via docker wait jusqu'à l'arrêt du conteneur. Après redémarrage de Windows, utiliser start. Les autres conteneurs configurés pour démarrer automatiquement dans cette distribution peuvent également démarrer. Ne pas arrêter globalement WSL ou Docker pour couper ce broker.
+
+Le premier démarrage crée des secrets aléatoires sous ~/.config/drivehub-lab/rabbit.json dans Ubuntu, avec droits 0600. Garder ce fichier privé et sauvegardé séparément. Ne pas le copier dans le dépôt, l'afficher dans les logs ou le partager. Le volume drivehub-lab_rabbitdata contient les comptes et les files. La pile complète réutilise ce volume et doit recevoir les mêmes valeurs RABBIT_ADMIN_PASSWORD et RABBIT_MONITOR_PASSWORD. Ne pas lancer les deux variantes Compose en parallèle.
+
+Le test nécessite Python 3 et Pika dans Ubuntu. Installation locale effectuée sur cette machine avec `python3 -m pip install --no-deps --target "$HOME/.local/share/drivehub-lab/python" pika==1.3.2`. Le script vérifie le type d'exchange et les files du vhost drivehub sans y consommer de messages. Les tests de publication, réception, refus et relivraison ont lieu dans un vhost temporaire à nom unique, supprimé après le test. Ils ne vérifient pas le code métier des collègues.
+
+## Configuration manuelle pour la pile complète
+
 La topologie est préparée pour le vhost drivehub du laboratoire. Le script Python 3.10+ sans dépendance vérifie hors ligne les constantes, champs, identifiants et exemples des [contrats v1](../../shared/contracts/events/v1/README.md). Il ne remplace pas la validation complète JSON Schema.
 
 ```powershell
