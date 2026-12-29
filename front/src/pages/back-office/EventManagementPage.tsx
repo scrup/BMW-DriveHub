@@ -81,6 +81,7 @@ export function EventManagementPage() {
 
   return (
     <div className="space-y-6">
+      {data?.eventReadOnly && <p role="status">Read-only access. Publishing and editing are unavailable.</p>}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-semibold tracking-tight text-foreground">
@@ -91,7 +92,7 @@ export function EventManagementPage() {
           </p>
         </div>
 
-        <Button type="button" onClick={handleOpenCreate}>
+        <Button type="button" disabled={!data || data.eventReadOnly} onClick={handleOpenCreate}>
           <Plus className="h-4 w-4" aria-hidden="true" />
           <span>Publish Event</span>
         </Button>
@@ -133,14 +134,14 @@ export function EventManagementPage() {
           <TableSkeleton rows={4} />
         ) : isError ? (
           <div className="p-6">
-            <ErrorState message={extractApiErrorMessage(error)} onRetry={() => void refetch()} />
+            <ErrorState error={error} message={extractApiErrorMessage(error)} onRetry={() => void refetch()} />
           </div>
         ) : !data || data.items.length === 0 ? (
           <EmptyState
             title="No BMW events scheduled"
             description="Create an exhibition, open day, or track session for clients."
             action={
-              <Button type="button" size="sm" onClick={handleOpenCreate}>
+              <Button type="button" size="sm" disabled={!data || data.eventReadOnly} onClick={handleOpenCreate}>
                 Publish First Event
               </Button>
             }
@@ -166,7 +167,7 @@ export function EventManagementPage() {
                       <td className="px-4 py-3">
                         <div className="font-medium text-foreground">{evt.title}</div>
                         <div className="text-xs text-muted-foreground">
-                          {evt.featuredModels.join(', ')}
+                          {(evt.featuredModels ?? []).join(', ')}
                         </div>
                       </td>
                       <td className="px-4 py-3 text-xs text-foreground whitespace-nowrap">
@@ -202,6 +203,7 @@ export function EventManagementPage() {
                             variant="ghost"
                             size="sm"
                             aria-label={`Edit ${evt.title}`}
+                            disabled={data.eventReadOnly || evt.status === EventStatus.COMPLETED}
                             onClick={() => handleEdit(evt)}
                           >
                             <Edit3 className="h-3.5 w-3.5" />
@@ -211,6 +213,7 @@ export function EventManagementPage() {
                             variant="ghost"
                             size="sm"
                             aria-label={`Delete ${evt.title}`}
+                            disabled={data.eventReadOnly || evt.registeredCount > 0}
                             onClick={() => void handleDelete(evt.id)}
                             className="text-red-400 hover:bg-red-500/15 hover:text-red-300"
                           >

@@ -17,7 +17,7 @@ import {
 } from '@/src/types/event';
 import {
   MaintenanceStatus,
-  type MaintenanceFilterParams,
+  type MaintenanceAction,
   type MaintenancePayload,
   type MaintenanceRecord,
 } from '@/src/types/maintenance';
@@ -569,66 +569,29 @@ export const previewGateway = {
   },
 
   // 6. Maintenance Service
-  listMaintenance(
-    params: MaintenanceFilterParams = {}
-  ): PaginatedResponse<MaintenanceRecord> {
-    let result = [...maintenanceState];
-    if (params.userId) {
-      result = result.filter((m) => m.userId === params.userId);
-    }
-    if (params.search) {
-      const q = params.search.toLowerCase();
-      result = result.filter(
-        (m) =>
-          m.workOrderCode.toLowerCase().includes(q) ||
-          m.vehicleModel.toLowerCase().includes(q) ||
-          m.technicianName.toLowerCase().includes(q)
-      );
-    }
-    if (params.status && params.status !== 'ALL') {
-      result = result.filter((m) => m.status === params.status);
-    }
-    if (params.type && params.type !== 'ALL') {
-      result = result.filter((m) => m.type === params.type);
-    }
-    return paginate(result, params.page ?? 1, params.pageSize ?? 10);
+  listMaintenance(clientId?: string): MaintenanceRecord[] {
+    return maintenanceState.filter(row => !clientId || row.clientId === clientId);
   },
 
   createMaintenance(payload: MaintenancePayload): MaintenanceRecord {
-    const vehicle = vehiclesState.find((v) => v.id === payload.vehicleId);
-    const user = payload.userId
-      ? usersState.find((u) => u.id === payload.userId)
-      : undefined;
-    const totalCost = Math.max(0, payload.laborCost + payload.partsCost);
-    const created: MaintenanceRecord = {
-      ...payload,
-      id: `mnt-${Date.now()}`,
-      workOrderCode: `WO-BMW-${Math.floor(4500 + Math.random() * 500)}`,
-      customerName: user ? `${user.firstName} ${user.lastName}` : 'Showroom Fleet',
-      vehicleModel: vehicle?.model ?? 'BMW Vehicle',
-      vin: vehicle?.vin ?? 'WBA00000000000000',
-      totalCost,
+    const created = {
+      ...payload, id: 'mnt-' + Date.now(), status: MaintenanceStatus.PENDING,
       createdAt: new Date().toISOString(),
     };
     maintenanceState = [created, ...maintenanceState];
     return created;
   },
 
-  updateMaintenanceStatus(
-    id: string,
-    status: MaintenanceStatus
-  ): MaintenanceRecord {
-    const existing = maintenanceState.find((m) => m.id === id);
-    if (!existing) throw new Error('Maintenance record not found.');
-    const updated: MaintenanceRecord = {
-      ...existing,
-      status,
-      completedDate:
-        status === MaintenanceStatus.COMPLETED
-          ? new Date().toISOString().split('T')[0]
-          : existing.completedDate,
-    };
-    maintenanceState = maintenanceState.map((m) => (m.id === id ? updated : m));
+  changeMaintenance(id: string, change: MaintenanceAction): MaintenanceRecord {
+    const record = maintenanceState.find(row => row.id === id);
+    if (!record) throw new Error('Maintenance record not found.');
+    const status = {
+      assign: record.status, schedule: MaintenanceStatus.SCHEDULED,
+      start: MaintenanceStatus.IN_PROGRESS, complete: MaintenanceStatus.COMPLETED,
+      cancel: MaintenanceStatus.CANCELLED,
+    }[change.action];
+    const updated = { ...record, ...change.body, status };
+    maintenanceState = maintenanceState.map(row => row.id === id ? updated : row);
     return updated;
   },
 };

@@ -79,8 +79,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    registerAuthInterceptors(() => accessTokenRef.current, clearSession);
-  }, [clearSession]);
+    // A downstream service can reject the gateway even with a valid user session.
+    // Let Keycloak confirm the session without replaying the failed API request.
+    let checking = false;
+    registerAuthInterceptors(() => accessTokenRef.current, () => {
+      const token = accessTokenRef.current;
+      if (checking || !token || !keycloak.authenticated) return;
+      checking = true;
+      void keycloak.updateToken(-1)
+        .then(() => {
+          if (accessTokenRef.current === token) syncKeycloakSession();
+        })
+        .catch(() => {
+          if (accessTokenRef.current === token) clearSession();
+        })
+        .finally(() => { checking = false; });
+    });
+  }, [clearSession, syncKeycloakSession]);
 
   useEffect(() => {
     if (previewEnabled) return;

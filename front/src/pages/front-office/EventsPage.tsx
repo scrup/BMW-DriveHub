@@ -1,3 +1,4 @@
+import { Pagination } from '@/src/components/molecules/Pagination';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Calendar, CheckCircle2, MapPin, Users } from 'lucide-react';
@@ -32,13 +33,14 @@ const EVENT_TABS: Array<{ value: EventCategory | 'ALL'; label: string }> = [
 export function EventsPage() {
   const { user, isAuthenticated } = useAuth();
   const navigate = useNavigate();
+  const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<EventCategory | 'ALL'>('ALL');
 
   const { data, isLoading, isError, error, refetch } = useEvents({
     search: search.trim() || undefined,
     category,
-    page: 1,
+    page,
     pageSize: 12,
   });
 
@@ -83,7 +85,7 @@ export function EventsPage() {
             <button
               key={tab.value}
               type="button"
-              onClick={() => setCategory(tab.value)}
+              onClick={() => { setCategory(tab.value); setPage(1); }}
               className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 category === tab.value
                   ? 'bg-background text-foreground shadow-sm'
@@ -98,7 +100,7 @@ export function EventsPage() {
         <div className="w-full sm:w-72">
           <SearchBar
             value={search}
-            onChange={setSearch}
+            onChange={value => { setSearch(value); setPage(1); }}
             placeholder="Search event, venue, city..."
             ariaLabel="Search BMW events"
           />
@@ -117,8 +119,9 @@ export function EventsPage() {
       ) : (
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
           {data.items.map((evt) => {
-            const isRegistered = user ? evt.registeredUserIds.includes(user.id) : false;
+            const isRegistered = user ? evt.registeredUserIds?.includes(user.id) : false;
             const spotsLeft = Math.max(0, evt.capacity - evt.registeredCount);
+            const closed = ![EventStatus.REGISTRATION_OPEN, EventStatus.FULL].includes(evt.status);
             const isFull = evt.status === EventStatus.FULL || spotsLeft === 0;
 
             return (
@@ -147,7 +150,7 @@ export function EventsPage() {
                         </span>
                       </span>
                       <Badge variant={isFull ? 'warning' : 'success'}>
-                        {isFull ? 'Full' : `${spotsLeft} spots`}
+                        {closed ? formatEnumLabel(evt.status) : isFull ? 'Full' : `${spotsLeft} spots`}
                       </Badge>
                     </div>
 
@@ -168,7 +171,7 @@ export function EventsPage() {
 
                     <div className="text-xs text-foreground">
                       <span className="text-muted-foreground">Featured: </span>
-                      <span>{evt.featuredModels.join(' · ')}</span>
+                      <span>{(evt.featuredModels ?? []).join(' · ')}</span>
                     </div>
                   </div>
 
@@ -178,7 +181,7 @@ export function EventsPage() {
                       variant={isRegistered ? 'outline' : 'default'}
                       className="w-full"
                       disabled={
-                        (!isRegistered && isFull) ||
+                        data.eventReadOnly || closed || (!isRegistered && isFull) ||
                         registerEvent.isPending ||
                         unregisterEvent.isPending
                       }
@@ -192,7 +195,7 @@ export function EventsPage() {
                       ) : (
                         <>
                           <Users className="h-4 w-4" aria-hidden="true" />
-                          <span>{isFull ? 'Event Full' : 'Register for Event'}</span>
+                          <span>{closed ? formatEnumLabel(evt.status) : isFull ? 'Event Full' : data.eventReadOnly ? 'Registration unavailable' : 'Register for Event'}</span>
                         </>
                       )}
                     </Button>
@@ -203,6 +206,8 @@ export function EventsPage() {
           })}
         </div>
       )}
+      {data && data.totalPages > 1 && <Pagination page={data.page} totalPages={data.totalPages}
+        totalItems={data.total} onPageChange={setPage} />}
     </div>
   );
 }

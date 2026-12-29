@@ -1,4 +1,7 @@
 import 'dotenv/config';
+import { installSupervision } from './supervision.js';
+import { installEvents } from './events.js';
+import { installMaintenance } from './maintenance.js';
 import cors from 'cors';
 import express from 'express';
 import { createProxyMiddleware } from 'http-proxy-middleware';
@@ -14,6 +17,11 @@ const config = {
   userManagementServiceUrl:
     process.env.USER_MANAGEMENT_SERVICE_URL ?? 'http://127.0.0.1:8082',
   vehicleServiceUrl: process.env.VEHICLE_SERVICE_URL ?? 'http://127.0.0.1:8083',
+  reservationServiceUrl: process.env.RESERVATION_SERVICE_URL ?? 'http://127.0.0.1:3001',
+  maintenanceServiceUrl: process.env.MAINTENANCE_SERVICE_URL ?? 'http://127.0.0.1:8084',
+  maintenanceAuthMode: process.env.MAINTENANCE_AUTH_MODE ?? 'jwt',
+  maintenanceSecret: process.env.MAINTENANCE_PROXY_SECRET,
+  reservationSecret: process.env.RESERVATION_PROXY_SECRET,
   proxySecret: process.env.AUTH_PROXY_SECRET,
 };
 
@@ -49,6 +57,7 @@ async function requireIdentity(req, res, next) {
     }
     req.identity = {
       clientId: payload.sub,
+      audience: payload.aud,
       roles: Array.isArray(payload.realm_access?.roles) ? payload.realm_access.roles : [],
     };
     return next();
@@ -64,26 +73,30 @@ function requireAdmin(req, res, next) {
   return next();
 }
 
-function addTrustedHeaders(proxyReq, req) {
+installSupervision(app, config, requireIdentity, requireAdmin);
+
+function addTrustedHeaders(proxyReq, req, secret) {
+  if (process.env.BMW_TAILSCALE === '1') {
+    proxyReq.removeHeader('authorization');
+    proxyReq.removeHeader('cookie');
+  }
   // Drop any identity assertions supplied by the browser before setting verified values.
   proxyReq.removeHeader('x-authenticated-client-id');
   proxyReq.removeHeader('x-authenticated-role');
   proxyReq.removeHeader('x-internal-auth-secret');
   proxyReq.setHeader('x-authenticated-client-id', req.identity.clientId);
   proxyReq.setHeader('x-authenticated-role', req.identity.roles.includes('ADMIN') ? 'ADMIN' : 'CUSTOMER');
-  proxyReq.setHeader('x-internal-auth-secret', config.proxySecret);
+  proxyReq.setHeader('x-internal-auth-secret', secret);
 }
 
-function createServiceProxy(target, unavailableMessage, forwardTrustedHeaders = true) {
+function createServiceProxy(target, unavailableMessage, prepareRequest) {
   const proxyEvents = {
     error: (_error, _req, res) => {
       if (!res.headersSent) res.writeHead(502, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ message: unavailableMessage }));
     },
   };
-  if (forwardTrustedHeaders) {
-    proxyEvents.proxyReq = addTrustedHeaders;
-  }
+  if (prepareRequest) proxyEvents.proxyReq = prepareRequest;
 
   return createProxyMiddleware({
     target,
@@ -94,20 +107,63 @@ function createServiceProxy(target, unavailableMessage, forwardTrustedHeaders = 
   });
 }
 
-const rustServiceProxy = createServiceProxy(config.rustServiceUrl, 'Rust service is unavailable');
+const rustServiceProxy = createServiceProxy(config.rustServiceUrl, 'Rust service is unavailable',
+  (proxyReq, req) => addTrustedHeaders(proxyReq, req, config.proxySecret));
 const userManagementProxy = createServiceProxy(
   config.userManagementServiceUrl,
-  'User Management service is unavailable',
-  false
+  'User Management service is unavailable'
 );
 
-const vehicleProxy = createServiceProxy(config.vehicleServiceUrl, 'Vehicle catalogue is unavailable', false);
+const vehicleProxy = createServiceProxy(config.vehicleServiceUrl, 'Vehicle catalogue is unavailable');
 app.get(['/api/v1/vehicles', '/api/v1/vehicles/search', '/api/v1/vehicles/compare',
   '/api/v1/vehicles/:id', '/api/v1/categories', '/api/v1/dealerships',
   '/api/v1/models/:modelId/stocks'], vehicleProxy);
 app.post('/api/v1/vehicles/compare', vehicleProxy);
 app.use(['vehicles', 'models', 'categories', 'dealerships', 'stocks', 'instances', 'transfers', 'characteristics']
   .map(resource => '/api/v1/' + resource), requireIdentity, requireAdmin, vehicleProxy);
+
+installEvents(app, requireIdentity, requireAdmin, {
+  target: process.env.EVENT_SERVICE_URL ?? 'http://127.0.0.1:18084',
+  mode: process.env.EVENT_AUTH_MODE ?? 'public',
+  secret: process.env.EVENT_PROXY_SECRET,
+  otherSecrets: [config.proxySecret, config.reservationSecret, config.maintenanceSecret],
+});
+
+installMaintenance(app, config.maintenanceServiceUrl, requireIdentity, requireAdmin, {
+  mode: config.maintenanceAuthMode,
+  secret: [config.proxySecret, config.reservationSecret].includes(config.maintenanceSecret)
+    ? undefined : config.maintenanceSecret,
+});
+
+// Forward only verified identity to NestJS. Its secret is independent of Rust's.
+const orders = '/api/v1/reservations-orders';
+const reservationProxy = createServiceProxy(
+  config.reservationServiceUrl, 'Reservation service is unavailable',
+  (proxyReq, req) => {
+    proxyReq.removeHeader('authorization');
+    proxyReq.removeHeader('cookie');
+    addTrustedHeaders(proxyReq, req, config.reservationSecret);
+  },
+);
+
+function forwardReservation(req, res, next) {
+  if (!config.reservationSecret) {
+    return res.status(503).json({ message: 'Gateway requires RESERVATION_PROXY_SECRET' });
+  }
+  return reservationProxy(req, res, next);
+}
+
+app.get(orders, requireIdentity, (req, res, next) => {
+  if (!req.identity.roles.includes('ADMIN') && req.query.userId !== req.identity.clientId) {
+    return res.status(403).json({ message: 'Only your own reservations are accessible' });
+  }
+  return next();
+}, forwardReservation);
+app.get(orders + '/analytics', requireIdentity, requireAdmin, forwardReservation);
+app.post(orders, requireIdentity, forwardReservation);
+app.put(orders + '/:id', requireIdentity, forwardReservation);
+app.patch(orders + '/:id/status', requireIdentity, requireAdmin, forwardReservation);
+app.post([orders + '/:id/pay', orders + '/:id/cancel'], requireIdentity, forwardReservation);
 
 app.use('/api/campaigns', requireIdentity, requireAdmin, rustServiceProxy);
 app.get('/api/offers', requireIdentity, rustServiceProxy);
@@ -123,6 +179,6 @@ app.use('/api/users/:clientId/notifications', requireIdentity, rustServiceProxy)
 
 app.use((_req, res) => res.status(404).json({ message: 'Gateway route not found' }));
 
-app.listen(config.port, '127.0.0.1', () => {
-  console.log(`API gateway listening at http://127.0.0.1:${config.port}`);
+const server = app.listen(config.port, '127.0.0.1', () => {
+  console.log(`API gateway listening at http://127.0.0.1:${server.address().port}`);
 });

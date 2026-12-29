@@ -4,6 +4,7 @@ import {
   CalendarDays,
   CarFront,
   LayoutDashboard,
+  Activity,
   LogOut,
   MessageSquareWarning,
   Megaphone,
@@ -19,6 +20,7 @@ import { cn } from '@/src/utils/cn';
 
 const ADMIN_NAV_ITEMS = [
   { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, end: true },
+  { to: '/admin/supervision', label: 'Supervision', icon: Activity, end: false },
   { to: '/admin/users', label: 'Users', icon: Users, end: false },
   { to: '/admin/vehicles', label: 'Vehicle Service', icon: CarFront, end: false },
   { to: '/admin/orders', label: 'Reservations & Orders', icon: CalendarCheck, end: false },

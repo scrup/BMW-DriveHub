@@ -1,3 +1,4 @@
+import { MaintenanceActions } from '@/src/features/maintenance/MaintenanceActionDialog';
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { toast } from 'sonner';
@@ -15,20 +16,20 @@ import { MaintenanceFormDialog } from '@/src/features/maintenance/MaintenanceFor
 import {
   useCreateMaintenance,
   useMaintenance,
-  useUpdateMaintenanceStatus,
 } from '@/src/hooks/useMaintenance';
-import { useVehicles } from '@/src/hooks/useVehicles';
+import { useVehicleChoices } from '@/src/hooks/useVehicles';
 import {
   MaintenanceStatus,
   type MaintenancePayload,
 } from '@/src/types/maintenance';
 import { extractApiErrorMessage } from '@/src/utils/apiError';
-import { formatCurrency, formatDate, formatEnumLabel } from '@/src/utils/formatters';
+import { formatCurrency, formatEnumLabel } from '@/src/utils/formatters';
 
 const MAINTENANCE_BADGE: Record<
   MaintenanceStatus,
   'primary' | 'warning' | 'success' | 'neutral'
 > = {
+  [MaintenanceStatus.PENDING]: 'warning',
   [MaintenanceStatus.SCHEDULED]: 'primary',
   [MaintenanceStatus.IN_PROGRESS]: 'warning',
   [MaintenanceStatus.COMPLETED]: 'success',
@@ -47,29 +48,21 @@ export function MaintenanceManagementPage() {
     page,
     pageSize: 10,
   });
-  const { data: vehiclesData } = useVehicles({ page: 1, pageSize: 50 });
+  const vehicles = useVehicleChoices();
 
   const createMaintenance = useCreateMaintenance();
-  const updateStatus = useUpdateMaintenanceStatus();
+
 
   const handleCreate = async (payload: MaintenancePayload) => {
     try {
       await createMaintenance.mutateAsync(payload);
-      toast.success('Maintenance intervention logged.');
+      toast.success('Maintenance request created.');
       setDialogOpen(false);
     } catch (err) {
       toast.error(extractApiErrorMessage(err));
     }
   };
 
-  const handleStatusChange = async (id: string, status: MaintenanceStatus) => {
-    try {
-      await updateStatus.mutateAsync({ id, status });
-      toast.success(`Intervention status set to ${formatEnumLabel(status)}.`);
-    } catch (err) {
-      toast.error(extractApiErrorMessage(err));
-    }
-  };
 
   return (
     <div className="space-y-6">
@@ -79,8 +72,7 @@ export function MaintenanceManagementPage() {
             Maintenance Service · Appointments, Repairs & Costs
           </h2>
           <p className="text-xs text-muted-foreground">
-            Manage service appointments, workshop repairs, labor/parts costs, and maintenance
-            history.
+            Review requests, schedule appointments and track workshop costs.
           </p>
         </div>
 
@@ -126,7 +118,7 @@ export function MaintenanceManagementPage() {
           <TableSkeleton rows={5} />
         ) : isError ? (
           <div className="p-6">
-            <ErrorState message={extractApiErrorMessage(error)} onRetry={() => void refetch()} />
+            <ErrorState error={error} message={extractApiErrorMessage(error)} onRetry={() => void refetch()} />
           </div>
         ) : !data || data.items.length === 0 ? (
           <EmptyState
@@ -147,9 +139,9 @@ export function MaintenanceManagementPage() {
                     <th className="px-4 py-3">Work Order</th>
                     <th className="px-4 py-3">Vehicle</th>
                     <th className="px-4 py-3">Intervention</th>
-                    <th className="px-4 py-3">Technician & Bay</th>
+                    <th className="px-4 py-3">Technician</th>
                     <th className="px-4 py-3">Date</th>
-                    <th className="px-4 py-3 text-right">Labor / Parts</th>
+                    <th className="px-4 py-3 text-right">Priority</th>
                     <th className="px-4 py-3 text-right">Total</th>
                     <th className="px-4 py-3">Status</th>
                   </tr>
@@ -158,58 +150,41 @@ export function MaintenanceManagementPage() {
                   {data.items.map((record) => (
                     <tr key={record.id} className="transition-colors hover:bg-secondary/40">
                       <td className="px-4 py-3 font-mono text-xs font-medium tabular-nums text-foreground whitespace-nowrap">
-                        {record.workOrderCode}
+                        {record.id}
                       </td>
                       <td className="px-4 py-3">
                         <div className="font-medium text-foreground">{record.vehicleModel}</div>
-                        <div className="font-mono text-xs text-muted-foreground">{record.vin}</div>
+                        <div className="font-mono text-xs text-muted-foreground">{record.clientId}</div>
                       </td>
                       <td className="px-4 py-3">
                         <div className="text-xs font-medium text-foreground">
-                          {formatEnumLabel(record.type)}
+                          {formatEnumLabel(record.maintenanceType)}
                         </div>
-                        <div className="text-xs text-muted-foreground max-w-[200px] truncate">
-                          {record.interventionSummary}
+                        <div className="text-xs text-muted-foreground max-w-[230px] break-words">
+                          {record.description}
                         </div>
                       </td>
                       <td className="px-4 py-3">
                         <div className="text-xs font-medium text-foreground">
-                          {record.technicianName}
+                          {record.technicianId || 'Unassigned'}
                         </div>
-                        <div className="text-xs text-muted-foreground">{record.serviceBay}</div>
+                        <div className="text-xs text-muted-foreground">{record.technicianReport}</div>
                       </td>
                       <td className="px-4 py-3 font-mono text-xs tabular-nums text-foreground whitespace-nowrap">
-                        {formatDate(record.scheduledDate)}
+                        {record.scheduledDate ? new Date(record.scheduledDate).toLocaleString() : 'Not scheduled'}
                       </td>
                       <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-muted-foreground whitespace-nowrap">
-                        {formatCurrency(record.laborCost)} / {formatCurrency(record.partsCost)}
+                        {formatEnumLabel(record.priority)}
                       </td>
                       <td className="px-4 py-3 text-right font-mono text-xs font-semibold tabular-nums text-foreground whitespace-nowrap">
-                        {formatCurrency(record.totalCost)}
+                        {record.cost == null ? '—' : formatCurrency(record.cost)}
                       </td>
                       <td className="px-4 py-3">
-                        <div className="flex items-center gap-2">
+                        <div className="space-y-1">
                           <Badge variant={MAINTENANCE_BADGE[record.status]}>
                             {formatEnumLabel(record.status)}
                           </Badge>
-                          <Select
-                            aria-label={`Update status for ${record.workOrderCode}`}
-                            value={record.status}
-                            disabled={updateStatus.isPending}
-                            onChange={(e) =>
-                              void handleStatusChange(
-                                record.id,
-                                e.target.value as MaintenanceStatus
-                              )
-                            }
-                            className="h-8 w-36 text-xs"
-                          >
-                            {Object.values(MaintenanceStatus).map((st) => (
-                              <option key={st} value={st}>
-                                {formatEnumLabel(st)}
-                              </option>
-                            ))}
-                          </Select>
+                          {MAINTENANCE_BADGE[record.status] && <MaintenanceActions record={record} />}
                         </div>
                       </td>
                     </tr>
@@ -230,7 +205,10 @@ export function MaintenanceManagementPage() {
       <MaintenanceFormDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
-        vehicles={vehiclesData?.items ?? []}
+        vehicles={vehicles.data ?? []}
+        vehicleError={vehicles.isError}
+        loadingVehicles={vehicles.isLoading}
+        retryVehicles={() => void vehicles.refetch()}
         onSubmitPayload={handleCreate}
         isSubmitting={createMaintenance.isPending}
       />

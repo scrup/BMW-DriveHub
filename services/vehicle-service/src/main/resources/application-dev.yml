@@ -17,3 +17,7 @@ spring:
 
 server:
   address: 127.0.0.1
+
+eureka:
+  instance:
+    hostname: ${EUREKA_INSTANCE_HOSTNAME:localhost}

@@ -18,7 +18,8 @@ import {
   useRemoveFromVirtualGarage,
   useUserProfile,
 } from '@/src/hooks/useUsers';
-import { useVehicles } from '@/src/hooks/useVehicles';
+import { Pagination } from '@/src/components/molecules/Pagination';
+import { useVehicleChoices } from '@/src/hooks/useVehicles';
 import type { MaintenancePayload } from '@/src/types/maintenance';
 import { extractApiErrorMessage } from '@/src/utils/apiError';
 import { formatCurrency, formatDate, formatEnumLabel } from '@/src/utils/formatters';
@@ -63,12 +64,14 @@ export function ProfilePage() {
       });
     }
   }, [keycloakProfile.data]);
-  const { data: maintenanceData } = useMaintenance({
-    userId: user?.role === 'ADMIN' ? undefined : userId,
-    page: 1,
+  const [maintenancePage, setMaintenancePage] = useState(1);
+  const { data: maintenanceData, isLoading: loadingMaintenance, error: maintenanceError,
+    refetch: reloadMaintenance } = useMaintenance({
+    mine: true,
+    page: maintenancePage,
     pageSize: 10,
   });
-  const { data: vehiclesData } = useVehicles({ page: 1, pageSize: 25 });
+  const vehicles = useVehicleChoices();
 
   const removeFromGarage = useRemoveFromVirtualGarage();
   const createMaintenance = useCreateMaintenance();
@@ -85,7 +88,7 @@ export function ProfilePage() {
   const handleCreateMaintenance = async (payload: MaintenancePayload) => {
     try {
       await createMaintenance.mutateAsync(payload);
-      toast.success('Maintenance appointment scheduled via Maintenance Service.');
+      toast.success('Maintenance request submitted.');
       setMaintenanceModalOpen(false);
     } catch (err) {
       toast.error(extractApiErrorMessage(err));
@@ -363,6 +366,10 @@ export function ProfilePage() {
             </div>
 
             <div className="space-y-3">
+              {loadingMaintenance && <TableSkeleton rows={2} />}
+              {maintenanceError && <ErrorState message={extractApiErrorMessage(maintenanceError)}
+                onRetry={() => void reloadMaintenance()} />}
+              {maintenanceData?.total === 0 && <p className="text-sm text-muted-foreground">No maintenance requests yet.</p>}
               {(maintenanceData?.items ?? []).map((item) => (
                 <div
                   key={item.id}
@@ -370,7 +377,7 @@ export function ProfilePage() {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono font-semibold text-foreground">
-                      {item.workOrderCode}
+                      {item.id}
                     </span>
                     <Badge
                       variant={
@@ -385,17 +392,20 @@ export function ProfilePage() {
                     </Badge>
                   </div>
                   <div className="font-medium text-foreground">
-                    {item.vehicleModel} · {formatEnumLabel(item.type)}
+                    {item.vehicleModel} · {formatEnumLabel(item.maintenanceType)}
                   </div>
-                  <p className="text-muted-foreground">{item.interventionSummary}</p>
+                  <p className="break-words text-muted-foreground">{item.description}</p>
+                  {item.technicianReport && <p className="break-words">{item.technicianReport}</p>}
                   <div className="flex items-center justify-between pt-1 text-muted-foreground">
-                    <span className="font-mono tabular-nums">{formatDate(item.scheduledDate)}</span>
+                    <span className="font-mono tabular-nums">{item.scheduledDate ? new Date(item.scheduledDate).toLocaleString() : 'Not scheduled'}</span>
                     <span className="font-mono font-semibold tabular-nums text-foreground">
-                      {formatCurrency(item.totalCost)}
+                      {item.cost == null ? '—' : formatCurrency(item.cost)}
                     </span>
                   </div>
                 </div>
               ))}
+              {maintenanceData && maintenanceData.totalPages > 1 && <Pagination page={maintenanceData.page}
+                totalPages={maintenanceData.totalPages} totalItems={maintenanceData.total} onPageChange={setMaintenancePage} />}
             </div>
           </div>
         </div>
@@ -404,7 +414,10 @@ export function ProfilePage() {
       <MaintenanceFormDialog
         open={maintenanceModalOpen}
         onOpenChange={setMaintenanceModalOpen}
-        vehicles={vehiclesData?.items ?? []}
+        vehicles={vehicles.data ?? []}
+        vehicleError={vehicles.isError}
+        loadingVehicles={vehicles.isLoading}
+        retryVehicles={() => void vehicles.refetch()}
         userId={userId}
         isCustomerMode
         onSubmitPayload={handleCreateMaintenance}
