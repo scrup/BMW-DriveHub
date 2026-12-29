@@ -113,7 +113,7 @@ export function ReclamationManagementPage() {
       {isLoading ? (
         <TableSkeleton rows={4} />
       ) : isError ? (
-        <ErrorState message={extractApiErrorMessage(error)} onRetry={() => void refetch()} />
+        <ErrorState error={error} message={extractApiErrorMessage(error)} onRetry={() => void refetch()} />
       ) : !data || data.items.length === 0 ? (
         <EmptyState
           title="No reclamation tickets found"

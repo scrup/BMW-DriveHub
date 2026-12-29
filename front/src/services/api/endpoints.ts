@@ -62,8 +62,8 @@ export const API_ENDPOINTS = {
     SATISFACTION: (id: string) => `/api/v1/reclamations/${id}/satisfaction`,
   },
   MAINTENANCE_SERVICE: {
-    BASE: '/api/v1/maintenance',
-    BY_ID: (id: string) => `/api/v1/maintenance/${id}`,
-    STATUS: (id: string) => `/api/v1/maintenance/${id}/status`,
+    BASE: '/api/maintenance',
+    MINE: '/api/maintenance/my-requests',
+    BY_ID: (id: string) => `/api/maintenance/${encodeURIComponent(id)}`,
   },
 } as const;

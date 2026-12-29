@@ -43,14 +43,15 @@ httpClient.interceptors.request.use(
 httpClient.interceptors.response.use(
   (response) => response,
   (error: AxiosError<Partial<ApiErrorPayload>>) => {
-    const status = error.response?.status ?? 500;
+    const status = error.response?.status ?? 0;
     if (status === 401) {
       onUnauthorized();
     }
 
     const payload: ApiErrorPayload = {
       status,
-      code: error.response?.data?.code ?? 'GATEWAY_ERROR',
+      code: error.response?.data?.code ??
+        (['ECONNABORTED', 'ETIMEDOUT'].includes(error.code ?? '') ? 'TIMEOUT' : 'GATEWAY_ERROR'),
       message:
         error.response?.data?.message ??
         error.response?.data?.detail ??

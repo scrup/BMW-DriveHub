@@ -13,6 +13,10 @@ For first-time local setup, run Keycloak first so its realm is imported, then st
 
 Routes:
 
+- `/api/maintenance` supports two explicit upstream authentication modes. The browser always sends a valid gateway JWT. The default `MAINTENANCE_AUTH_MODE=jwt` also requires the Maintenance audience. With `MAINTENANCE_AUTH_MODE=proxy`, set a distinct `MAINTENANCE_PROXY_SECRET` (32 or more visible ASCII characters without spaces) and use HTTPS or a loopback tunnel. The gateway sends only the internal secret, verified subject and role as authentication headers. The explicit development exception in `start-maintenance-wifi.ps1` permits plaintext proxy headers only to 192.168.0.151:8084 on Garfield 2. See [Maintenance setup](../docs/maintenance.md).
+
+- `/api/v1/reservations-orders` uses `RESERVATION_SERVICE_URL` (default `http://127.0.0.1:3001`). Set `RESERVATION_PROXY_SECRET` to the value the NestJS service expects in `x-internal-auth-secret`. Use a private, encrypted connection between machines. The gateway forwards the verified subject as `x-authenticated-client-id` and the role as `x-authenticated-role`. NestJS must enforce ownership on individual orders. Analytics and status changes require ADMIN.
+
 - `GET/POST /api/campaigns` and `PUT /api/campaigns/:id`: valid Keycloak token with realm role `ADMIN`.
 - `GET /api/admin/users`: valid Keycloak token with realm role `ADMIN`; proxied to User Management.
 - `GET/POST /api/users/:clientId/coupons`: valid Keycloak token; Rust also checks that the asserted user subject matches `clientId`.

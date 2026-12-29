@@ -13,4 +13,4 @@ keycloak:
     base-url: ${KEYCLOAK_BASE_URL:http://localhost:8081}
     realm: ${KEYCLOAK_ADMIN_REALM:car-platform}
     client-id: ${KEYCLOAK_ADMIN_CLIENT_ID:car-platform-user-management}
-    client-secret: ${KEYCLOAK_ADMIN_CLIENT_SECRET}
+    client-secret: ${KEYCLOAK_ADMIN_CLIENT_SECRET:}

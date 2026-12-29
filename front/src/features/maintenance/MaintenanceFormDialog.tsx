@@ -17,7 +17,7 @@ import {
   type MaintenanceFormValues,
 } from '@/src/schemas/maintenanceSchema';
 import {
-  MaintenanceStatus,
+  priorities,
   MaintenanceType,
   type MaintenancePayload,
 } from '@/src/types/maintenance';
@@ -28,6 +28,9 @@ interface MaintenanceFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   vehicles: Vehicle[];
+  vehicleError: boolean;
+  loadingVehicles: boolean;
+  retryVehicles: () => void;
   userId?: string;
   isCustomerMode?: boolean;
   onSubmitPayload: (payload: MaintenancePayload) => Promise<void>;
@@ -37,164 +40,62 @@ interface MaintenanceFormDialogProps {
 export function MaintenanceFormDialog({
   open,
   onOpenChange,
-  vehicles,
+  vehicles, vehicleError, loadingVehicles, retryVehicles,
   userId,
   isCustomerMode = false,
   onSubmitPayload,
   isSubmitting,
 }: MaintenanceFormDialogProps) {
-  const {
-    register,
-    handleSubmit,
-    reset,
-    formState: { errors },
-  } = useForm<MaintenanceFormValues>({
+  const { register, handleSubmit, reset, formState: { errors } } = useForm<MaintenanceFormValues>({
     resolver: zodResolver(maintenanceFormSchema),
-    defaultValues: {
-      vehicleId: vehicles[0]?.id ?? '',
-      type: MaintenanceType.SERVICE_APPOINTMENT,
-      status: MaintenanceStatus.SCHEDULED,
-      scheduledDate: '2026-12-16',
-      technicianName: isCustomerMode ? 'Assigned by Workshop' : 'Stefan Kraus',
-      serviceBay: isCustomerMode ? 'Munich Service Reception' : 'Bay 01 · Munich Workshop',
-      laborCost: 180,
-      partsCost: 120,
-      interventionSummary: '',
-    },
   });
-
   useEffect(() => {
-    if (open) {
-      reset({
-        vehicleId: vehicles[0]?.id ?? '',
-        type: MaintenanceType.SERVICE_APPOINTMENT,
-        status: MaintenanceStatus.SCHEDULED,
-        scheduledDate: '2026-12-16',
-        technicianName: isCustomerMode ? 'Assigned by Workshop' : 'Stefan Kraus',
-        serviceBay: isCustomerMode ? 'Munich Service Reception' : 'Bay 01 · Munich Workshop',
-        laborCost: 180,
-        partsCost: 120,
-        interventionSummary: '',
-      });
-    }
-  }, [isCustomerMode, open, reset, vehicles]);
-
-  const handleValid = async (values: MaintenanceFormValues) => {
-    await onSubmitPayload({
-      ...values,
-      userId,
-    });
-  };
+    if (open) reset({ vehicleId: '', maintenanceType: MaintenanceType.PREVENTIVE,
+      priority: 'MEDIUM', description: '', clientId: '' });
+  }, [open, reset]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
+      <DialogContent>
         <DialogHeader>
-          <DialogTitle>
-            {isCustomerMode ? 'Book Maintenance Appointment' : 'Log Workshop Intervention'}
-          </DialogTitle>
-          <DialogDescription>
-            Schedule service appointments, repairs, and cost estimates via Maintenance Service.
-          </DialogDescription>
+          <DialogTitle>{isCustomerMode ? 'Request maintenance' : 'New work order'}</DialogTitle>
+          <DialogDescription>The workshop will confirm the appointment after reviewing the request.</DialogDescription>
         </DialogHeader>
-
-        <form onSubmit={handleSubmit(handleValid)} className="space-y-4">
+        <form className="space-y-4" onSubmit={handleSubmit(values => onSubmitPayload({
+          ...values, clientId: isCustomerMode ? userId : values.clientId || undefined,
+        }))}>
+          {vehicleError ? <p role="alert">Vehicle catalogue unavailable.{' '}
+            <Button type="button" variant="outline" onClick={retryVehicles}>Retry</Button>
+          </p> : loadingVehicles ? <p role="status">Loading vehicles…</p>
+            : !vehicles.length && <p>No vehicles available.</p>}
           <FormField id="mnt-vehicle" label="Vehicle" required error={errors.vehicleId?.message}>
             <Select id="mnt-vehicle" {...register('vehicleId')}>
-              {vehicles.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.model} ({v.vin})
-                </option>
-              ))}
+              <option value="">Select a vehicle</option>
+              {vehicles.map(v => <option key={v.id} value={v.id}>{v.model} · {v.year}</option>)}
             </Select>
           </FormField>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <FormField id="mnt-type" label="Intervention Type" required error={errors.type?.message}>
-              <Select id="mnt-type" {...register('type')}>
-                {Object.values(MaintenanceType).map((type) => (
-                  <option key={type} value={type}>
-                    {formatEnumLabel(type)}
-                  </option>
-                ))}
+          {!isCustomerMode && <FormField id="mnt-client" label="Client ID" error={errors.clientId?.message}>
+            <Input id="mnt-client" {...register('clientId')} maxLength={100} />
+          </FormField>}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <FormField id="mnt-type" label="Maintenance type" required>
+              <Select id="mnt-type" {...register('maintenanceType')}>
+                {Object.values(MaintenanceType).map(t => <option key={t} value={t}>{formatEnumLabel(t)}</option>)}
               </Select>
             </FormField>
-
-            <FormField
-              id="mnt-date"
-              label="Appointment Date"
-              required
-              error={errors.scheduledDate?.message}
-            >
-              <Input id="mnt-date" type="date" {...register('scheduledDate')} />
+            <FormField id="mnt-priority" label="Priority" required>
+              <Select id="mnt-priority" {...register('priority')}>
+                {priorities.map(p => <option key={p} value={p}>{formatEnumLabel(p)}</option>)}
+              </Select>
             </FormField>
-
-            {!isCustomerMode ? (
-              <>
-                <FormField
-                  id="mnt-tech"
-                  label="Technician"
-                  required
-                  error={errors.technicianName?.message}
-                >
-                  <Input id="mnt-tech" {...register('technicianName')} />
-                </FormField>
-
-                <FormField id="mnt-bay" label="Service Bay" required error={errors.serviceBay?.message}>
-                  <Input id="mnt-bay" {...register('serviceBay')} />
-                </FormField>
-
-                <FormField
-                  id="mnt-labor"
-                  label="Labor Cost (EUR)"
-                  required
-                  error={errors.laborCost?.message}
-                >
-                  <Input
-                    id="mnt-labor"
-                    type="number"
-                    {...register('laborCost', { valueAsNumber: true })}
-                  />
-                </FormField>
-
-                <FormField
-                  id="mnt-parts"
-                  label="Parts Cost (EUR)"
-                  required
-                  error={errors.partsCost?.message}
-                >
-                  <Input
-                    id="mnt-parts"
-                    type="number"
-                    {...register('partsCost', { valueAsNumber: true })}
-                  />
-                </FormField>
-              </>
-            ) : null}
           </div>
-
-          <FormField
-            id="mnt-notes"
-            label="Intervention Details"
-            required
-            error={errors.interventionSummary?.message}
-          >
-            <textarea
-              id="mnt-notes"
-              rows={3}
-              placeholder="Describe service request, inspection checklist, or repair notes..."
-              {...register('interventionSummary')}
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1C69D4]"
-            />
+          <FormField id="mnt-description" label="Description" required error={errors.description?.message}>
+            <textarea id="mnt-description" rows={4} maxLength={2000} {...register('description')}
+              className="w-full rounded-md border border-border bg-background p-3 text-sm" />
           </FormField>
-
-          <div className="flex justify-end gap-3 border-t border-border pt-4">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? 'Scheduling...' : 'Confirm Appointment'}
-            </Button>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button type="submit" disabled={isSubmitting || vehicleError || !vehicles.length}>Submit request</Button>
           </div>
         </form>
       </DialogContent>

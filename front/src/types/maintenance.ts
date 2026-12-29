@@ -1,57 +1,51 @@
 export enum MaintenanceType {
-  SERVICE_APPOINTMENT = 'SERVICE_APPOINTMENT',
-  REPAIR_INTERVENTION = 'REPAIR_INTERVENTION',
-  BATTERY_DIAGNOSTICS = 'BATTERY_DIAGNOSTICS',
-  BRAKE_INTERVENTION = 'BRAKE_INTERVENTION',
-  SOFTWARE_UPDATE = 'SOFTWARE_UPDATE',
+  PREVENTIVE = 'PREVENTIVE',
+  CORRECTIVE = 'CORRECTIVE',
+  INSPECTION = 'INSPECTION',
+  RECALL = 'RECALL',
+  OTHER = 'OTHER',
 }
 
 export enum MaintenanceStatus {
+  PENDING = 'PENDING',
   SCHEDULED = 'SCHEDULED',
   IN_PROGRESS = 'IN_PROGRESS',
   COMPLETED = 'COMPLETED',
   CANCELLED = 'CANCELLED',
 }
 
-export interface MaintenanceRecord {
-  id: string;
-  workOrderCode: string;
-  userId?: string;
-  customerName?: string;
+export const priorities = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'] as const;
+
+export interface MaintenancePayload {
   vehicleId: string;
-  vehicleModel: string;
-  vin: string;
-  type: MaintenanceType;
-  status: MaintenanceStatus;
-  scheduledDate: string;
-  completedDate?: string;
-  technicianName: string;
-  serviceBay: string;
-  laborCost: number;
-  partsCost: number;
-  totalCost: number;
-  interventionSummary: string;
-  createdAt: string;
+  clientId?: string;
+  description: string;
+  maintenanceType: MaintenanceType;
+  priority: typeof priorities[number];
 }
+
+export interface MaintenanceRecord extends MaintenancePayload {
+  id: string;
+  status: MaintenanceStatus;
+  technicianId?: string;
+  scheduledDate?: string;
+  completionDate?: string;
+  cost?: number;
+  technicianReport?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export type MaintenanceAction =
+  | { action: 'assign'; body: { technicianId: string } }
+  | { action: 'schedule'; body: { scheduledDate: string } }
+  | { action: 'complete'; body: { cost: number; technicianReport: string } }
+  | { action: 'start' | 'cancel'; body?: never };
 
 export interface MaintenanceFilterParams {
   search?: string;
-  userId?: string;
+  mine?: boolean;
   status?: MaintenanceStatus | 'ALL';
-  type?: MaintenanceType | 'ALL';
   page?: number;
   pageSize?: number;
-}
-
-export interface MaintenancePayload {
-  userId?: string;
-  vehicleId: string;
-  type: MaintenanceType;
-  status: MaintenanceStatus;
-  scheduledDate: string;
-  technicianName: string;
-  serviceBay: string;
-  laborCost: number;
-  partsCost: number;
-  interventionSummary: string;
 }
