@@ -46,6 +46,7 @@ export const openApiSpec = {
           id: { type: 'string', format: 'uuid' },
           clientId: { type: 'string', format: 'uuid' },
           commandeId: { type: 'string', format: 'uuid' },
+          relatedOrderCode: { type: 'string', example: 'BMW-ORD-9042' },
           responsableId: { type: 'string', format: 'uuid', nullable: true },
           objet: { type: 'string', example: 'Colis endommagé' },
           description: { type: 'string', example: 'Le colis est arrivé ouvert et un article manque.' },
@@ -110,9 +111,18 @@ export const openApiSpec = {
             'application/json': {
               schema: {
                 type: 'object',
-                required: ['commandeId', 'objet', 'description'],
+                required: ['objet', 'description'],
                 properties: {
-                  commandeId: { type: 'string', format: 'uuid' },
+                  commandeId: {
+                    type: 'string',
+                    format: 'uuid',
+                    description: "Identifiant UUID de la réservation; vérifié auprès du service Réservations.",
+                  },
+                  relatedOrderCode: {
+                    type: 'string',
+                    maxLength: 100,
+                    description: "Référence lisible de la commande (par exemple BMW-ORD-9042), vérifiée auprès du service Réservations.",
+                  },
                   objet: { type: 'string', minLength: 3, maxLength: 200 },
                   description: { type: 'string', minLength: 5, maxLength: 5000 },
                   priorite: { type: 'string', enum: ['BASSE', 'NORMALE', 'HAUTE', 'URGENTE'] },
@@ -128,7 +138,11 @@ export const openApiSpec = {
           },
           400: { description: 'Données invalides', content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorResponse' } } } },
           401: { description: 'Non authentifié' },
-          403: { description: 'Rôle CLIENT requis' },
+          403: { description: "Rôle non autorisé ou réservation appartenant à un autre utilisateur" },
+          404: { description: 'Réservation ou commande introuvable' },
+          502: { description: 'Réponse invalide ou erreur d’authentification du service Réservations' },
+          503: { description: 'Service Réservations ou découverte Eureka indisponible' },
+          504: { description: 'Délai de vérification de la réservation dépassé' },
         },
       },
       get: {

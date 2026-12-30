@@ -67,6 +67,16 @@ npm run test:unit
 npm run test:integration
 ```
 
+## Intégration Réservations / Commandes
+
+Lorsqu'une requête de création contient `commandeId` (UUID) ou `relatedOrderCode` (ex. `BMW-ORD-9042`), le service vérifie la réservation avant toute écriture MongoDB. La requête passe par Eureka (`RESERVATION_SERVICE_NAME`) et peut utiliser `RESERVATION_SERVICE_URL` comme URL locale de secours. Le service Réservations doit partager `AUTH_PROXY_SECRET` avec la gateway et Réclamations; le contrôle utilise l'identité du client authentifié. Une recherche par référence lisible stocke l'UUID canonique de la réservation dans `commandeId`.
+
+Sans référence de commande, la création conserve le comportement historique. Une référence inconnue retourne `404`, une réservation appartenant à un autre client retourne `403`, un service indisponible retourne `503` et un timeout retourne `504`.
+
+Pour un essai local sans instance Eureka enregistrée, configurer `RESERVATION_SERVICE_URL=http://localhost:3001` dans l'environnement du service Réclamations, puis utiliser une commande appartenant au même compte Keycloak.
+
+Le contrat et les diagrammes sont dans [docs/integration.md](./docs/integration.md). La collection Postman est dans [postman/reclamations.postman_collection.json](./postman/reclamations.postman_collection.json).
+
 ---
 
 ## Générer des JWT de test
@@ -93,6 +103,7 @@ Exportez vos tokens générés dans des variables shell :
 export CLIENT_TOKEN="<token_client>"
 export AGENT_TOKEN="<token_agent>"
 export ADMIN_TOKEN="<token_admin>"
+export ORDER_ID="<UUID d'une commande appartenant au client>"
 ```
 
 ### 1. Healthcheck (`GET /health`)
@@ -106,7 +117,7 @@ curl -s -X POST http://localhost:3005/api/v1/reclamations \
   -H "Authorization: Bearer $CLIENT_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
-    "commandeId": "22222222-2222-4222-8222-222222222222",
+    "commandeId": "$ORDER_ID",
     "objet": "Colis endommagé",
     "description": "Le colis est arrivé ouvert et un article est manquant.",
     "priorite": "HAUTE"
@@ -180,7 +191,7 @@ curl -s -X PATCH "http://localhost:3005/api/v1/reclamations/$REC_ID/rejet" \
 
 ## Format uniforme des erreurs
 
-Toutes les erreurs HTTP (`400`, `401`, `403`, `404`, `409`, `500`) retournent :
+Toutes les erreurs HTTP, y compris les erreurs des services dépendants (`502`, `503`, `504`), retournent :
 ```json
 {
   "error": {

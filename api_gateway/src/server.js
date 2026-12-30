@@ -3,6 +3,7 @@ import cors from 'cors';
 import express from 'express';
 import { createProxyMiddleware } from 'http-proxy-middleware';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
+import { extractIdentityRoles, trustedRoleFor } from './trustedRole.js';
 
 const config = {
   port: Number(process.env.PORT ?? 8080),
@@ -14,6 +15,8 @@ const config = {
   userManagementServiceUrl:
     process.env.USER_MANAGEMENT_SERVICE_URL ?? 'http://127.0.0.1:8082',
   vehicleServiceUrl: process.env.VEHICLE_SERVICE_URL ?? 'http://127.0.0.1:8083',
+  reservationOrderServiceUrl:
+    process.env.RESERVATION_ORDER_SERVICE_URL ?? 'http://127.0.0.1:3001',
   reclamationServiceUrl: process.env.RECLAMATION_SERVICE_URL ?? 'http://127.0.0.1:3005',
   proxySecret: process.env.AUTH_PROXY_SECRET,
 };
@@ -51,7 +54,7 @@ async function requireIdentity(req, res, next) {
     }
     req.identity = {
       clientId: payload.sub,
-      roles: Array.isArray(payload.realm_access?.roles) ? payload.realm_access.roles : [],
+      roles: extractIdentityRoles(payload),
     };
     return next();
   } catch {
@@ -103,17 +106,25 @@ app.post('/api/admin/reclamations/solution-proposal', requireIdentity, requireAd
     return res.status(502).json({ message: 'Could not reach Gemini. Try again shortly.' });
   }
 });
-function addTrustedHeaders(proxyReq, req) {
+function addTrustedHeaders(proxyReq, req, preserveApplicationRole = false) {
   // Drop any identity assertions supplied by the browser before setting verified values.
   proxyReq.removeHeader('x-authenticated-client-id');
   proxyReq.removeHeader('x-authenticated-role');
   proxyReq.removeHeader('x-internal-auth-secret');
   proxyReq.setHeader('x-authenticated-client-id', req.identity.clientId);
-  proxyReq.setHeader('x-authenticated-role', req.identity.roles.includes('ADMIN') ? 'ADMIN' : 'CUSTOMER');
+  proxyReq.setHeader(
+    'x-authenticated-role',
+    trustedRoleFor(req.identity.roles, preserveApplicationRole)
+  );
   proxyReq.setHeader('x-internal-auth-secret', config.proxySecret);
 }
 
-function createServiceProxy(target, unavailableMessage, forwardTrustedHeaders = true) {
+function createServiceProxy(
+  target,
+  unavailableMessage,
+  forwardTrustedHeaders = true,
+  preserveApplicationRole = false
+) {
   const proxyEvents = {
     error: (_error, _req, res) => {
       if (!res.headersSent) res.writeHead(502, { 'Content-Type': 'application/json' });
@@ -121,7 +132,8 @@ function createServiceProxy(target, unavailableMessage, forwardTrustedHeaders = 
     },
   };
   if (forwardTrustedHeaders) {
-    proxyEvents.proxyReq = addTrustedHeaders;
+    proxyEvents.proxyReq = (proxyReq, req) =>
+      addTrustedHeaders(proxyReq, req, preserveApplicationRole);
   }
 
   return createProxyMiddleware({
@@ -141,11 +153,21 @@ const userManagementProxy = createServiceProxy(
 );
 
 const vehicleProxy = createServiceProxy(config.vehicleServiceUrl, 'Vehicle catalogue is unavailable', false);
-const reclamationProxy = createServiceProxy(config.reclamationServiceUrl, 'Reclamation service is unavailable');
+const reservationOrderProxy = createServiceProxy(
+  config.reservationOrderServiceUrl,
+  'Reservation and order service is unavailable'
+);
+const reclamationProxy = createServiceProxy(
+  config.reclamationServiceUrl,
+  'Reclamation service is unavailable',
+  true,
+  true
+);
 app.get(['/api/v1/vehicles', '/api/v1/vehicles/search', '/api/v1/vehicles/compare',
   '/api/v1/vehicles/:id', '/api/v1/categories', '/api/v1/dealerships',
   '/api/v1/models/:modelId/stocks'], vehicleProxy);
 app.post('/api/v1/vehicles/compare', vehicleProxy);
+app.use('/api/v1/reservations-orders', requireIdentity, reservationOrderProxy);
 app.use('/api/v1/reclamations', requireIdentity, reclamationProxy);
 app.use(['vehicles', 'models', 'categories', 'dealerships', 'stocks', 'instances', 'transfers', 'characteristics']
   .map(resource => '/api/v1/' + resource), requireIdentity, requireAdmin, vehicleProxy);

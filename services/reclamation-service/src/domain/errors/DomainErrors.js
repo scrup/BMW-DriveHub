@@ -32,6 +32,24 @@ export class NotFoundError extends DomainError {
   }
 }
 
+export class ServiceUnavailableError extends DomainError {
+  constructor(message = 'Service dépendant indisponible') {
+    super(message, { code: 'SERVICE_UNAVAILABLE', statusCode: 503 });
+  }
+}
+
+export class GatewayTimeoutError extends DomainError {
+  constructor(message = 'Le service dépendant ne répond pas dans le délai prévu') {
+    super(message, { code: 'UPSTREAM_TIMEOUT', statusCode: 504 });
+  }
+}
+
+export class BadGatewayError extends DomainError {
+  constructor(message = 'Réponse invalide du service dépendant') {
+    super(message, { code: 'BAD_GATEWAY', statusCode: 502 });
+  }
+}
+
 export class ConflictError extends DomainError {
   constructor(message, code = 'CONFLICT', details = undefined) {
     super(message, { code, statusCode: 409, details });

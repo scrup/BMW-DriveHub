@@ -59,6 +59,7 @@ export class ReclamationController {
     try {
       const reclamation = await this.reclamationService.deposer({
         clientId: req.user.id,
+        role: req.user.role,
         commandeId: req.body.commandeId,
         relatedOrderCode: req.body.relatedOrderCode,
         objet: req.body.objet,

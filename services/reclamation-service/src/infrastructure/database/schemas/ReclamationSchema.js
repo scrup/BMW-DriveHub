@@ -7,6 +7,7 @@ const ReclamationSchema = new mongoose.Schema(
     _id: { type: String, required: true },
     clientId: { type: String, required: true, index: true },
     commandeId: { type: String, required: true },
+    relatedOrderCode: { type: String },
     responsableId: { type: String, default: null, index: true },
     objet: { type: String, required: true },
     description: { type: String, required: true },

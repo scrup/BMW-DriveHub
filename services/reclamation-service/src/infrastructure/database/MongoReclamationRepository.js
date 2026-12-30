@@ -23,6 +23,7 @@ export class MongoReclamationRepository extends ReclamationRepository {
       id: doc._id,
       clientId: doc.clientId,
       commandeId: doc.commandeId,
+      relatedOrderCode: doc.relatedOrderCode,
       responsableId: doc.responsableId,
       objet: doc.objet,
       description: doc.description,
@@ -42,6 +43,7 @@ export class MongoReclamationRepository extends ReclamationRepository {
       _id: reclamation.id,
       clientId: reclamation.clientId,
       commandeId: reclamation.commandeId,
+      relatedOrderCode: reclamation.relatedOrderCode,
       responsableId: reclamation.responsableId,
       objet: reclamation.objet,
       description: reclamation.description,
@@ -76,6 +78,7 @@ export class MongoReclamationRepository extends ReclamationRepository {
         { objet: regex },
         { description: regex },
         { commandeId: regex },
+        { relatedOrderCode: regex },
         { clientId: regex },
       ];
     }
@@ -134,6 +137,7 @@ export class MongoReclamationRepository extends ReclamationRepository {
           $set: {
             clientId: payload.clientId,
             commandeId: payload.commandeId,
+            relatedOrderCode: payload.relatedOrderCode,
             responsableId: payload.responsableId,
             objet: payload.objet,
             description: payload.description,

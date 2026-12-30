@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bmw-drivehub.local/contracts/events/reclamation-event-v1.schema.json",
+  "title": "BMW DriveHub reclamation event v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "eventId",
+    "eventType",
+    "schemaVersion",
+    "reclamationId",
+    "customerId",
+    "status",
+    "occurredAt"
+  ],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "eventType": {
+      "type": "string",
+      "enum": ["reclamation.created", "reclamation.replied", "reclamation.resolved"]
+    },
+    "schemaVersion": { "const": 1 },
+    "reclamationId": { "type": "string", "minLength": 1 },
+    "customerId": { "type": "string", "minLength": 1 },
+    "status": { "type": "string", "enum": ["DEPOSEE", "EN_COURS", "RESOLUE", "REJETEE"] },
+    "occurredAt": { "type": "string", "format": "date-time" }
+  }
+}

@@ -539,6 +539,7 @@ export const previewGateway = {
         {
           id: `rep-${Date.now()}`,
           authorName,
+          auteurId: authorRole === 'ADMIN' ? 'usr-admin-01' : 'usr-cust-01',
           authorRole,
           message,
           createdAt: now,
@@ -553,14 +554,34 @@ export const previewGateway = {
   updateReclamationReply(ticketId: string, replyId: string, message: string): void {
     const existing = reclamationsState.find((r) => r.id === ticketId);
     if (!existing) throw new Error('Reclamation ticket not found.');
-    const updated = { ...existing, replies: existing.replies.map((reply) => reply.id === replyId ? { ...reply, message, createdAt: new Date().toISOString() } : reply), updatedAt: new Date().toISOString() };
+    if (!existing.replies.some((reply) => reply.id === replyId)) {
+      throw new Error('Reclamation message not found.');
+    }
+    const updated = {
+      ...existing,
+      replies: existing.replies.map((reply) =>
+        reply.id === replyId ? { ...reply, message } : reply
+      ),
+      updatedAt: new Date().toISOString(),
+    };
     reclamationsState = reclamationsState.map((r) => r.id === ticketId ? updated : r);
   },
 
   deleteReclamationReply(ticketId: string, replyId: string): void {
     const existing = reclamationsState.find((r) => r.id === ticketId);
     if (!existing) throw new Error('Reclamation ticket not found.');
-    reclamationsState = reclamationsState.map((r) => r.id === ticketId ? { ...r, replies: r.replies.filter((reply) => reply.id !== replyId) } : r);
+    if (!existing.replies.some((reply) => reply.id === replyId)) {
+      throw new Error('Reclamation message not found.');
+    }
+    reclamationsState = reclamationsState.map((r) =>
+      r.id === ticketId
+        ? {
+            ...r,
+            replies: r.replies.filter((reply) => reply.id !== replyId),
+            updatedAt: new Date().toISOString(),
+          }
+        : r
+    );
   },
   updateReclamationStatus(id: string, status: ReclamationStatus): Reclamation {
     const existing = reclamationsState.find((r) => r.id === id);

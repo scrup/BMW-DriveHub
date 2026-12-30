@@ -26,6 +26,7 @@ export class DeposerReclamation {
     const reclamation = Reclamation.creer({
       clientId,
       commandeId: resolvedCommandeId,
+      relatedOrderCode: resolvedOrderCode || undefined,
       objet: resolvedObjet,
       description,
       priorite,

@@ -1,10 +1,35 @@
 services:
+  rabbitmq:
+    image: rabbitmq:4-management
+    container_name: drivehub-rabbitmq
+    restart: unless-stopped
+    env_file:
+      - .env.docker
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      bmw-drivehub-net:
+        aliases:
+          - rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
   reclamation-service:
     build:
       context: .
       dockerfile: Dockerfile
     container_name: reclamation-service
     restart: unless-stopped
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
     env_file:
       - .env.docker
     environment:
@@ -22,8 +47,12 @@ services:
       ALLOWED_MIME_TYPES: ${ALLOWED_MIME_TYPES:-image/jpeg,image/png,image/webp,application/pdf,text/plain}
       MAX_SUIVIS_PER_RECLAMATION: ${MAX_SUIVIS_PER_RECLAMATION:-100}
       MAX_PIECES_JOINTES_PER_RECLAMATION: ${MAX_PIECES_JOINTES_PER_RECLAMATION:-10}
+      SERVICE_NAME: RECLAMATION-SERVICE
+      EUREKA_ENABLED: ${EUREKA_ENABLED:-true}
+      EUREKA_URL: ${EUREKA_URL:-http://100.102.13.71:8761/eureka/}
+      EUREKA_INSTANCE_IP: ${TAILSCALE_IP:-}
     ports:
-      - "127.0.0.1:3005:3005"
+      - "${TAILSCALE_IP:-127.0.0.1}:${PORT:-3005}:3005"
     volumes:
       - ./uploads:/app/uploads
     extra_hosts:
@@ -40,3 +69,6 @@ services:
 networks:
   bmw-drivehub-net:
     external: true
+
+volumes:
+  rabbitmq_data:

@@ -12,8 +12,18 @@ import { RepondreReclamation } from '../RepondreReclamation.js';
 import { ResoudreReclamation } from '../ResoudreReclamation.js';
 
 export class ReclamationService {
-  constructor({ reclamationRepository, limits, eventBus = null }) {
+  constructor({
+    reclamationRepository,
+    limits,
+    eventBus = null,
+    eventPublisher = null,
+    reservationOrderClient = null,
+    logger = null,
+  }) {
     this.eventBus = eventBus;
+    this.eventPublisher = eventPublisher;
+    this.reservationOrderClient = reservationOrderClient;
+    this.logger = logger;
     this.deposerUseCase = new DeposerReclamation(reclamationRepository, limits);
     this.listerUseCase = new ListerReclamations(reclamationRepository);
     this.modifierUseCase = new ModifierReclamation(reclamationRepository);
@@ -27,18 +37,39 @@ export class ReclamationService {
     this.evaluerSatisfactionUseCase = new EvaluerSatisfactionReclamation(reclamationRepository);
   }
 
-  async #publishAfter(type, promise) {
+  async #publishAfter(type, promise, integrationEventType = null) {
     const reclamation = await promise;
     this.eventBus?.publish({
       type,
       reclamationId: reclamation.id,
       clientId: reclamation.clientId,
     });
+    if (integrationEventType && this.eventPublisher) {
+      try {
+        await this.eventPublisher.publish(integrationEventType, reclamation);
+      } catch (error) {
+        this.logger?.error({ err: error, eventType: integrationEventType, reclamationId: reclamation.id }, 'Publication RabbitMQ échouée après validation métier');
+      }
+    }
     return reclamation;
   }
 
-  deposer(input) {
-    return this.#publishAfter('reclamation:created', this.deposerUseCase.execute(input));
+  async deposer(input) {
+    const verifiedOrder = await this.reservationOrderClient?.verifyOrder({
+      commandeId: input.commandeId,
+      relatedOrderCode: input.relatedOrderCode,
+      clientId: input.clientId,
+      role: input.role,
+    });
+    const verifiedInput =
+      verifiedOrder?.id && !input.commandeId
+        ? { ...input, commandeId: verifiedOrder.id }
+        : input;
+    return this.#publishAfter(
+      'reclamation:created',
+      this.deposerUseCase.execute(verifiedInput),
+      'reclamation.created'
+    );
   }
 
   lister(input) {
@@ -69,11 +100,36 @@ export class ReclamationService {
   }
 
   changerStatut(input) {
-    return this.#publishAfter('reclamation:updated', this.changerStatutUseCase.execute(input));
+    const operation = this.changerStatutUseCase.execute(input).then((reclamation) => {
+      if (reclamation.statut === 'RESOLUE' && this.eventPublisher) {
+        return this.#publishAfterResolvedStatus(reclamation);
+      }
+      this.eventBus?.publish({
+        type: 'reclamation:updated',
+        reclamationId: reclamation.id,
+        clientId: reclamation.clientId,
+      });
+      return reclamation;
+    });
+    return operation;
+  }
+
+  async #publishAfterResolvedStatus(reclamation) {
+    this.eventBus?.publish({
+      type: 'reclamation:updated',
+      reclamationId: reclamation.id,
+      clientId: reclamation.clientId,
+    });
+    try {
+      await this.eventPublisher.publish('reclamation.resolved', reclamation);
+    } catch (error) {
+      this.logger?.error({ err: error, eventType: 'reclamation.resolved', reclamationId: reclamation.id }, 'Publication RabbitMQ échouée après validation métier');
+    }
+    return reclamation;
   }
 
   resoudre(input) {
-    return this.#publishAfter('reclamation:updated', this.resoudreUseCase.execute(input));
+    return this.#publishAfter('reclamation:updated', this.resoudreUseCase.execute(input), 'reclamation.resolved');
   }
 
   rejeter(input) {
@@ -81,7 +137,7 @@ export class ReclamationService {
   }
 
   repondre(input) {
-    return this.#publishAfter('reclamation:replied', this.repondreUseCase.execute(input));
+    return this.#publishAfter('reclamation:replied', this.repondreUseCase.execute(input), 'reclamation.replied');
   }
 
   evaluerSatisfaction(input) {

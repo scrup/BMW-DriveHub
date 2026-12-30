@@ -29,6 +29,8 @@ export function createApp({
   suiviRepository,
   fileStorage,
   authFetch,
+  eventPublisher,
+  reservationOrderClient,
 }) {
   const app = express();
 
@@ -79,6 +81,9 @@ export function createApp({
     reclamationRepository,
     limits: config.limits,
     eventBus,
+    eventPublisher,
+    reservationOrderClient,
+    logger,
   });
 
   const suiviService = new SuiviService({

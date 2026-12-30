@@ -4,6 +4,10 @@ import { MongoPieceJointeRepository } from '../../infrastructure/database/MongoP
 import { MongoReclamationRepository } from '../../infrastructure/database/MongoReclamationRepository.js';
 import { MongoSuiviRepository } from '../../infrastructure/database/MongoSuiviRepository.js';
 import { createLogger } from '../../infrastructure/logging/logger.js';
+import { EurekaRegistration } from '../../infrastructure/discovery/EurekaRegistration.js';
+import { EurekaDiscoveryClient } from '../../infrastructure/discovery/EurekaDiscoveryClient.js';
+import { ReservationOrderClient } from '../../infrastructure/integrations/ReservationOrderClient.js';
+import { RabbitMqPublisher } from '../../infrastructure/messaging/RabbitMqPublisher.js';
 import { LocalFileStorage } from '../../infrastructure/storage/LocalFileStorage.js';
 import { createApp } from './app.js';
 
@@ -21,6 +25,19 @@ async function bootstrap() {
     suiviRepository,
   });
   const fileStorage = new LocalFileStorage({ uploadDir: config.upload.dir });
+  const eventPublisher = config.rabbitmq.enabled
+    ? new RabbitMqPublisher({ url: config.rabbitmq.url, logger })
+    : null;
+  const reservationOrderClient = new ReservationOrderClient({
+    discoveryClient: config.eureka.enabled
+      ? new EurekaDiscoveryClient({ eurekaUrl: config.eureka.url })
+      : null,
+    serviceName: config.reservation.serviceName,
+    serviceUrl: config.reservation.serviceUrl,
+    authProxySecret: config.authProxySecret,
+    timeoutMs: config.reservation.timeoutMs,
+    logger,
+  });
 
   const app = createApp({
     config,
@@ -29,6 +46,8 @@ async function bootstrap() {
     pieceJointeRepository,
     suiviRepository,
     fileStorage,
+    eventPublisher,
+    reservationOrderClient,
   });
 
   const server = app.listen(config.port, () => {
@@ -38,10 +57,22 @@ async function bootstrap() {
     );
   });
 
+  const eureka = new EurekaRegistration({
+    config: { ...config.eureka, serviceName: config.serviceName, port: config.port },
+    logger,
+  });
+  await eureka.start();
+
+  let shuttingDown = false;
   const shutdown = async (signal) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
     logger.info({ signal }, 'Arrêt gracieux en cours...');
     app.locals.eventBus?.clear();
-    server.close(async () => {
+    server.close(async (error) => {
+      if (error) logger.error({ err: error }, 'Erreur à la fermeture HTTP');
+      await eureka.stop();
+      await eventPublisher?.close().catch((err) => logger.warn({ err }, 'Erreur à la fermeture RabbitMQ'));
       await disconnectDatabase(logger);
       process.exit(0);
     });

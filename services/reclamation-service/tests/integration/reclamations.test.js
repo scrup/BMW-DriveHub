@@ -142,6 +142,23 @@ describe('API /api/v1/reclamations (Intégration)', () => {
       expect(res.body.dateCloture).toBeNull();
     });
 
+    it('préserve la référence lisible et la persist après le dépôt', async () => {
+      const relatedOrderCode = 'BMW-ORD-9042';
+      const res = await request(app)
+        .post('/api/v1/reclamations')
+        .set('Authorization', `Bearer ${client1Token}`)
+        .send({
+          relatedOrderCode,
+          objet: 'Référence de commande',
+          description: 'La référence doit rester disponible dans le suivi client.',
+        });
+
+      expect(res.status).toBe(201);
+      expect(res.body.relatedOrderCode).toBe(relatedOrderCode);
+      const saved = await ReclamationModel.findById(res.body.id).lean();
+      expect(saved.relatedOrderCode).toBe(relatedOrderCode);
+    });
+
     it('refuse la création par un AGENT (403) ou avec un body invalide (400)', async () => {
       const forbidden = await request(app)
         .post('/api/v1/reclamations')

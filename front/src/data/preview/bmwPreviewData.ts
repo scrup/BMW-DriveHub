@@ -569,6 +569,7 @@ export const PREVIEW_RECLAMATIONS: Reclamation[] = [
       {
         id: 'rep-01',
         authorName: 'Marcus Vogt (BMW Operations)',
+        auteurId: 'usr-admin-01',
         authorRole: 'ADMIN',
         message:
           'Confirmed: the winter wheel set is included in your Munich Welt handover package at zero additional cost.',

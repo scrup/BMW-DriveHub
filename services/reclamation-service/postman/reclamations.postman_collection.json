@@ -1,0 +1,86 @@
+{
+  "info": {
+    "_postman_id": "a2f0a0d7-6f8b-45c3-b2d9-6d6f4db4f70e",
+    "name": "BMW DriveHub - Réclamations",
+    "description": "Tests du service Réclamations. Renseigner un Bearer token et une référence de commande réellement visible par le client.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "gateway_url", "value": "http://localhost:8080" },
+    { "key": "service_url", "value": "http://localhost:3005" },
+    { "key": "token", "value": "" },
+    { "key": "order_reference", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{service_url}}/health"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.test('Service is healthy', () => pm.response.to.have.status(200));"]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create complaint linked to an order reference",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"relatedOrderCode\": \"{{order_reference}}\",\n  \"objet\": \"Test d'intégration Réservations\",\n  \"description\": \"Vérification du lien entre une réclamation et une commande existante.\",\n  \"priorite\": \"NORMALE\"\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "url": "{{gateway_url}}/api/v1/reclamations"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Complaint created after order validation', () => pm.response.to.have.status(201));",
+              "pm.test('Created complaint includes an id', () => pm.expect(pm.response.json().id).to.be.a('string'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create complaint with a non-existent order reference",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"relatedOrderCode\": \"BMW-ORD-DOES-NOT-EXIST\",\n  \"objet\": \"Test de référence inconnue\",\n  \"description\": \"Cette requête doit être refusée car la commande est introuvable.\"\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "url": "{{gateway_url}}/api/v1/reclamations"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.test('Unknown order is rejected', () => pm.response.to.have.status(404));"]
+          }
+        }
+      ]
+    }
+  ]
+}

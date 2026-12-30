@@ -35,6 +35,7 @@ export class Reclamation {
     id = randomUUID(),
     clientId,
     commandeId,
+    relatedOrderCode = undefined,
     responsableId = null,
     objet,
     description,
@@ -69,6 +70,10 @@ export class Reclamation {
     this.id = id;
     this.clientId = clientId.trim();
     this.commandeId = commandeId.trim();
+    this.relatedOrderCode =
+      typeof relatedOrderCode === 'string' && relatedOrderCode.trim()
+        ? relatedOrderCode.trim()
+        : undefined;
     this.responsableId = responsableId ?? null;
     this.objet = objet.trim();
     this.description = description.trim();
@@ -91,11 +96,20 @@ export class Reclamation {
     };
   }
 
-  static creer({ clientId, commandeId, objet, description, priorite, limits }) {
+  static creer({
+    clientId,
+    commandeId,
+    relatedOrderCode,
+    objet,
+    description,
+    priorite,
+    limits,
+  }) {
     return new Reclamation({
       id: randomUUID(),
       clientId,
       commandeId,
+      relatedOrderCode,
       responsableId: null,
       objet,
       description,
@@ -347,7 +361,7 @@ export class Reclamation {
       customerEmail: isOwner && currentUser.email ? currentUser.email : '',
       commandeId: this.commandeId,
       ...(this.commandeId && this.commandeId !== 'N/A'
-        ? { relatedOrderCode: this.commandeId }
+        ? { relatedOrderCode: this.relatedOrderCode || this.commandeId }
         : {}),
       responsableId: this.responsableId,
       objet: this.objet,
