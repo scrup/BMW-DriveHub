@@ -38,3 +38,14 @@ test('Local RabbitMQ readiness fails closed without exposing WSL output', async 
   assert.equal(failure.state,'unknown');
   assert.ok(!JSON.stringify(failure).includes('private diagnostic'));
 });
+
+test('Fidelity accepts exact Axum health text and JSON without accepting arbitrary 200 responses', async t => {
+  const url = 'http://unit.invalid/health';
+  const stub = t.mock.method(globalThis,'fetch',async()=>new Response('ok\n'));
+  assert.equal((await probe(url,undefined,'fidelity')).state,'up');
+  assert.equal((await probe(url)).state,'unknown');
+  stub.mock.mockImplementationOnce(async()=>new Response('<html>ok</html>'));
+  assert.equal((await probe(url,undefined,'fidelity')).state,'unknown');
+  stub.mock.mockImplementationOnce(async()=>Response.json({status:'DOWN'}));
+  assert.equal((await probe(url,undefined,'fidelity')).state,'down');
+});

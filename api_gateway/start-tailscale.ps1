@@ -1,6 +1,7 @@
 param(
   [ValidateSet('Check','Gateway','Share')][string]$Action='Check',
   [ValidateSet(18080,18081)][int]$Port=18081,
+  [switch]$FidelityHealthOnly,
   [switch]$EventProxy
 )
 $ErrorActionPreference='Stop'
@@ -26,17 +27,29 @@ try {
       $info.Arguments+=' --events'
       $keys.event='EVENT_PROXY_SECRET'
     }
+    $info.EnvironmentVariables.Remove('BMW_FIDELITY_HEALTH_ONLY')
     $used=@()
     foreach ($name in $keys.Keys) {
       $key=$keys[$name]
+      if ($name -eq 'fidelity' -and $FidelityHealthOnly) {
+        $info.EnvironmentVariables.Remove($key)
+        $info.EnvironmentVariables['BMW_FIDELITY_HEALTH_ONLY']='1'
+        continue
+      }
       if (!$peers.$name) {
         $info.EnvironmentVariables[$key]=[guid]::NewGuid().ToString('N')
         continue
       }
       $value=$info.EnvironmentVariables[$key]
       if ([string]::IsNullOrWhiteSpace($value)) {
-        $entry=Read-Host "Secret $name" -AsSecureString
+        $prompt = if ($name -eq 'fidelity') { 'Secret Fidelity (Entree pour supervision seule)' } else { "Secret $name" }
+        $entry=Read-Host $prompt -AsSecureString
         try { $value=[Net.NetworkCredential]::new('', $entry).Password } finally { $entry.Dispose() }
+      }
+      if ($name -eq 'fidelity' -and [string]::IsNullOrWhiteSpace($value)) {
+        $info.EnvironmentVariables.Remove($key)
+        $info.EnvironmentVariables['BMW_FIDELITY_HEALTH_ONLY']='1'
+        continue
       }
       if (!$value -or $value -cin $used -or ($name -in 'maintenance','event' -and $value -notmatch '^[!-~]{32,}$')) { throw "Secret $name invalide ou reutilise." }
       $used+=$value

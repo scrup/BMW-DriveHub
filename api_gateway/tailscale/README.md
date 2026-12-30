@@ -60,3 +60,17 @@ Après démarrage d’Eureka en local, ouvrir deux terminaux dans api_gateway et
     .\start-vehicle-tailscale.ps1
 
 Le relais écoute sur les deux ports de l’adresse Tailscale. Ce PC peut tester les deux URL avec sa propre adresse, même quand la liste est vide. Les autres PC doivent être explicitement autorisés par port. Après ajout d’un pair dans peers.local.json, redémarrer le partage et la Gateway. Si le profil Wi-Fi est réactivé, redémarrer également Vehicle avec le script Wi-Fi pour actualiser son annonce dans Eureka.
+
+## Démarrage progressif de Fidelity
+
+Dans peers.local.json, utiliser l'adresse Tailscale confirmée du pair, avec share limité à [8761] pour Eureka. Aucune ouverture du catalogue, du broker ou de Keycloak n'est nécessaire pour vérifier son inscription. Le port attendu sur le poste distant est 3006. L'absence du pair dans Tailscale bloque les connexions, même si le relais local est actif.
+
+Depuis api_gateway, la commande suivante démarre la Gateway en mode de supervision seule pour Fidelity si le port 18080 est libre.
+
+```powershell
+.\start-tailscale.ps1 -Action Gateway -Port 18080 -FidelityHealthOnly
+```
+
+La supervision accepte un GET /health avec le texte exact ok ou un objet JSON de santé. Le statut HTTP et la présence dans Eureka sont indépendants. Les routes métier authentifiées de Fidelity renvoient 503 dans ce mode. Au lancement interactif habituel sans secret configuré, appuyer sur Entrée à la demande du secret Fidelity conserve ce comportement.
+
+Une fois le pair et son propriétaire vérifiés, contrôler le titre et les chemins de /v3/api-docs, puis l'instance FIDELITY-CAMPAIGN-SERVICE dans le registre. Pour activer les appels métier, relancer uniquement la Gateway sans -FidelityHealthOnly et fournir AUTH_PROXY_SECRET via l'invite masquée. Ne jamais enregistrer le secret dans peers.local.json. Vérifier les rôles et la propriété des ressources avec les comptes de test avant d'activer les routes Spring directes.

@@ -73,7 +73,7 @@ const team = {
 };
 
 // Only server-owned targets. Never forward credentials or follow a redirect.
-export async function probe(url, registryResult) {
+export async function probe(url, registryResult, service) {
   const start = performance.now();
   try {
     const response = await fetch(url, {
@@ -86,7 +86,9 @@ export async function probe(url, registryResult) {
       await response.body?.cancel();
       return { ...result, state: http >= 500 ? 'down' : 'unknown', detail: 'HTTP ' + http };
     }
-    const body = await response.json();
+    const raw = await response.text();
+    const fidelity = service === 'fidelity' && new URL(url).pathname === '/health';
+    const body = fidelity && raw.trim().toLowerCase() === 'ok' ? {ok:true} : JSON.parse(raw);
     const status = typeof body?.status === 'string' ? body.status.toUpperCase() : '';
     if (status === 'NOT_CONFIGURED') return { ...result, state: 'unset', detail: 'Service account missing' };
     if (['DOWN','OUT_OF_SERVICE','FAIL','ERROR','UNHEALTHY'].includes(status)) {
@@ -130,9 +132,9 @@ export function installSupervision(app, config, requireIdentity, requireAdmin) {
         add(name,'Services',{state:'unset',detail:'No peer configured'});
       } else if (mode === 'Wi-Fi') {
         add(name,'Services',(async () => target === 'http://' + ip + ':' + port && await onTeamWifi(ip)
-          ? probe(target + path) : {state:'unknown',detail:'Wi-Fi route blocked'})());
+          ? probe(target + path,undefined,id) : {state:'unknown',detail:'Wi-Fi route blocked'})());
       } else {
-        add(name,'Services',probe(target + path));
+        add(name,'Services',probe(target + path,undefined,id));
       }
     }
     const claims = process.env.RECLAMATION_HEALTH_URL;
@@ -148,6 +150,10 @@ export function installSupervision(app, config, requireIdentity, requireAdmin) {
     add('Eureka','Platform',probe(registry + '/eureka/apps',snapshot));
     add('Keycloak','Platform',probe((docker ? 'http://keycloak:8080/realms/car-platform' : config.issuer) + '/.well-known/openid-configuration'));
     const services = await Promise.all(pending);
+    if (process.env.BMW_FIDELITY_HEALTH_ONLY === '1') {
+      const row = services.find(item => item.name === team.fidelity[0]);
+      if (row) row.detail += ' · Health only';
+    }
     for (const row of services) {
       if (discovery[row.name]) row.eureka = registration(snapshot.apps,discovery[row.name]);
     }

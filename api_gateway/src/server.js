@@ -25,7 +25,8 @@ const config = {
   proxySecret: process.env.AUTH_PROXY_SECRET,
 };
 
-if (!config.proxySecret) {
+const fidelityHealthOnly = process.env.BMW_TAILSCALE === '1' && process.env.BMW_FIDELITY_HEALTH_ONLY === '1';
+if (!config.proxySecret && !fidelityHealthOnly) {
   throw new Error('AUTH_PROXY_SECRET is required. Configure the same value in services/fidelity-campaign-service/.env.');
 }
 
@@ -102,7 +103,9 @@ function createServiceProxy(target, unavailableMessage, prepareRequest) {
   });
 }
 
-const rustServiceProxy = createServiceProxy(config.rustServiceUrl, 'Rust service is unavailable',
+const rustServiceProxy = fidelityHealthOnly
+  ? (_req, res) => res.status(503).json({message:'Fidelity monitoring only. Configure the proxy secret to enable business requests.'})
+  : createServiceProxy(config.rustServiceUrl, 'Rust service is unavailable',
   (proxyReq, req) => addTrustedHeaders(proxyReq, req, config.proxySecret));
 const userManagementProxy = createServiceProxy(
   config.userManagementServiceUrl,
