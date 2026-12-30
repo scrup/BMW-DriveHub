@@ -1,4 +1,7 @@
 @import "tailwindcss";
+@import "@fullcalendar/react/skeleton.css";
+@import "@fullcalendar/react/themes/classic/theme.css";
+@import "@fullcalendar/react/themes/classic/palette.css";
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
@@ -94,5 +97,99 @@
 
   .tabular-nums {
     font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Event calendar theme */
+.bmw-calendar-shell {
+  --fc-classic-background: var(--card);
+  --fc-classic-foreground: var(--foreground);
+  --fc-classic-muted-foreground: var(--muted-foreground);
+  --fc-classic-faint-foreground: var(--muted-foreground);
+  --fc-classic-border: var(--border);
+  --fc-classic-strong-border: var(--border);
+  --fc-classic-faint: color-mix(in srgb, var(--secondary) 60%, transparent);
+  --fc-classic-muted: var(--secondary);
+  --fc-classic-primary: var(--primary);
+  --fc-classic-today: color-mix(in srgb, var(--primary) 11%, var(--card));
+  --fc-classic-highlight: color-mix(in srgb, var(--primary) 14%, transparent);
+  font-size: 0.8125rem;
+}
+
+.bmw-calendar-shell .bmw-calendar-weekday {
+  padding: 0.55rem 0.25rem;
+  background: var(--secondary);
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.bmw-calendar-shell :is(.bmw-calendar-day, .bmw-calendar-today) {
+  box-shadow: inset -1px 0 var(--border), inset 0 -1px var(--border);
+}
+
+.bmw-calendar-date {
+  display: inline-block;
+  padding: 0.2rem 0.35rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.bmw-calendar-today .bmw-calendar-date {
+  color: var(--primary);
+  font-weight: 800;
+}
+
+.bmw-calendar-shell .bmw-calendar-event {
+  border-radius: 0.25rem;
+  cursor: pointer;
+}
+
+.bmw-calendar-chip {
+  display: block;
+  overflow: hidden;
+  min-width: 0;
+  padding: 0.15rem 0.3rem;
+  border-inline-start: 3px solid var(--event-color, var(--primary));
+  border-radius: 0.25rem;
+  background: color-mix(in srgb, var(--event-color, var(--primary)) 18%, var(--card));
+  color: var(--foreground);
+}
+
+.bmw-calendar-chip-timed {
+  height: 100%;
+  padding: 0.24rem 0.35rem;
+}
+
+.bmw-calendar-shell .bmw-calendar-hour,
+.bmw-calendar-shell .bmw-calendar-half-hour {
+  height: 1.3rem;
+}
+
+.bmw-calendar-shell .bmw-calendar-hour {
+  box-shadow: inset 0 1px var(--border);
+}
+
+.bmw-calendar-shell .bmw-calendar-half-hour {
+  box-shadow: inset 0 1px color-mix(in srgb, var(--border) 55%, transparent);
+}
+
+.bmw-calendar-event:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+@media (max-width: 639px) {
+  .bmw-calendar-shell .bmw-calendar-event,
+  .bmw-calendar-shell .bmw-calendar-date {
+    font-size: 0.6875rem;
+  }
+
+  .bmw-calendar-shell .bmw-calendar-weekday {
+    font-size: 0.625rem;
+    letter-spacing: 0;
   }
 }

@@ -16,6 +16,8 @@ async function bootstrap() {
       transform: true,
     }),
   );
+  // Lets EurekaService deregister when the application stops.
+  app.enableShutdownHooks();
   await app.listen(
     Number(process.env.PORT ?? 3001),
     process.env.HOST ?? '0.0.0.0',

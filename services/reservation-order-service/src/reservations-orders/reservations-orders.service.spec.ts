@@ -108,6 +108,74 @@ describe('ReservationsOrdersService', () => {
     expect(paid.invoice?.taxAmount).toBe(19000);
   });
 
+  it('does not issue a second invoice for a repeated payment confirmation', async () => {
+    const paidOrder = {
+      id: '11111111-1111-4111-8111-111111111111',
+      userId: 'usr-cust-01',
+      kind: ReservationOrderKind.VEHICLE_ORDER,
+      status: ReservationOrderStatus.CONFIRMED,
+      paymentStatus: PaymentStatus.SIMULATED_PAID,
+      invoice: {
+        invoiceNumber: 'INV-BMW-2026-1001',
+        issuedAt: '2026-12-28T12:00:00.000Z',
+        subtotal: 100000,
+        taxAmount: 19000,
+        totalAmount: 119000,
+        paymentMethod: SimulatedPaymentMethod.SIMULATED_CARD,
+        paymentReference: 'SIM-TXN-100110',
+      },
+    } as ReservationOrder;
+    mockRepo.findOneBy.mockResolvedValue(paidOrder);
+
+    const result = await service.processSimulatedPayment(paidOrder.id, {
+      paymentMethod: SimulatedPaymentMethod.SIMULATED_CARD,
+      billingCity: 'Munich',
+    });
+
+    expect(result).toBe(paidOrder);
+    expect(mockRepo.save).not.toHaveBeenCalled();
+  });
+
+  it('prevents changing the vehicle or order type after payment', async () => {
+    const paidOrder = {
+      id: '11111111-1111-4111-8111-111111111111',
+      userId: 'usr-cust-01',
+      vehicleId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      kind: ReservationOrderKind.VEHICLE_ORDER,
+      status: ReservationOrderStatus.CONFIRMED,
+      paymentStatus: PaymentStatus.SIMULATED_PAID,
+    } as ReservationOrder;
+    mockRepo.findOneBy.mockResolvedValue(paidOrder);
+    const identity = { clientId: paidOrder.userId, role: 'CUSTOMER' as const };
+
+    await expect(
+      service.update(paidOrder.id, { vehicleId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' }, identity),
+    ).rejects.toThrow(BadRequestException);
+    await expect(
+      service.update(paidOrder.id, { kind: ReservationOrderKind.TEST_DRIVE }, identity),
+    ).rejects.toThrow(BadRequestException);
+    expect(mockRepo.save).not.toHaveBeenCalled();
+  });
+
+  it('rejects payment for a rejected vehicle order', async () => {
+    const rejectedOrder = {
+      id: '11111111-1111-4111-8111-111111111111',
+      userId: 'usr-cust-01',
+      kind: ReservationOrderKind.VEHICLE_ORDER,
+      status: ReservationOrderStatus.REJECTED,
+      paymentStatus: PaymentStatus.AWAITING_PAYMENT,
+    } as ReservationOrder;
+    mockRepo.findOneBy.mockResolvedValue(rejectedOrder);
+
+    await expect(
+      service.processSimulatedPayment(rejectedOrder.id, {
+        paymentMethod: SimulatedPaymentMethod.SIMULATED_CARD,
+        billingCity: 'Munich',
+      }),
+    ).rejects.toThrow(BadRequestException);
+    expect(mockRepo.save).not.toHaveBeenCalled();
+  });
+
   it('rejects simulated payment on a test drive', async () => {
     mockRepo.findOneBy.mockResolvedValue({
       id: '22222222-2222-4222-8222-222222222222',

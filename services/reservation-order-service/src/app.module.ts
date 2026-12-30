@@ -7,7 +7,7 @@ import { AppService } from './app.service.js';
 import { GatewayAuthGuard } from './auth/gateway-auth.guard.js';
 import { ReservationsModule } from './reservations/reservations.module.js';
 import { ReservationsOrdersModule } from './reservations-orders/reservations-orders.module.js';
-
+import { EurekaService } from './eureka/eureka.service.js';
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
 const shouldSynchronize =
@@ -34,6 +34,7 @@ const shouldSynchronize =
   controllers: [AppController],
   providers: [
     AppService,
+    EurekaService,
     {
       provide: APP_GUARD,
       useClass: GatewayAuthGuard,

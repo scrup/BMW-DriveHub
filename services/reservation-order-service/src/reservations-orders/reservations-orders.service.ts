@@ -233,6 +233,14 @@ export class ReservationsOrdersService implements OnModuleInit {
       throw new BadRequestException('Cannot modify a cancelled or delivered request.');
     }
 
+    if (
+      existing.paymentStatus === PaymentStatus.SIMULATED_PAID &&
+      ((dto.vehicleId && dto.vehicleId !== existing.vehicleId) ||
+        (dto.kind && dto.kind !== existing.kind))
+    ) {
+      throw new BadRequestException('Cannot change the vehicle or type of a paid order.');
+    }
+
     const nextKind = dto.kind ?? existing.kind;
     let nextPaymentStatus = existing.paymentStatus;
     if (dto.kind && dto.kind !== existing.kind && existing.paymentStatus !== PaymentStatus.SIMULATED_PAID) {
@@ -295,6 +303,13 @@ export class ReservationsOrdersService implements OnModuleInit {
     }
     if (existing.status === ReservationOrderStatus.CANCELLED) {
       throw new BadRequestException('Cannot pay for a cancelled order.');
+    }
+    // A repeated confirmation returns the order as is, without a new invoice.
+    if (existing.paymentStatus === PaymentStatus.SIMULATED_PAID) {
+      return existing;
+    }
+    if (existing.status === ReservationOrderStatus.REJECTED) {
+      throw new BadRequestException('Cannot pay for a rejected order.');
     }
 
     const totalAmount = existing.vehiclePrice > 0 ? existing.vehiclePrice : 95000;
