@@ -1,0 +1,29 @@
+server:
+  address: 0.0.0.0
+  port: ${SERVER_PORT:8084}
+
+spring:
+  cloud:
+    inetutils:
+      preferred-networks:
+        - '^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.\d+\.\d+$'
+    openfeign:
+      client:
+        config:
+          vehicle-catalogue-service:
+            # Resolve the service ID through the shared Eureka registry.
+            url: ${VEHICLE_CATALOGUE_SERVICE_URL:}
+
+eureka:
+  client:
+    enabled: true
+    register-with-eureka: true
+    fetch-registry: true
+    service-url:
+      defaultZone: ${EUREKA_SERVER_URL:http://100.102.13.71:8761/eureka/}
+  instance:
+    prefer-ip-address: true
+    ip-address: ${TAILSCALE_IP}
+    hostname: ${TAILSCALE_IP}
+    non-secure-port: ${SERVER_PORT:8084}
+

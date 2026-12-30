@@ -1,0 +1,19 @@
+spring:
+  cloud:
+    openfeign:
+      oauth2:
+        enabled: true
+        client-registration-id: vehicle-catalogue
+  security:
+    oauth2:
+      client:
+        registration:
+          vehicle-catalogue:
+            provider: keycloak
+            client-id: ${VEHICLE_CATALOGUE_CLIENT_ID}
+            client-secret: ${VEHICLE_CATALOGUE_CLIENT_SECRET}
+            authorization-grant-type: client_credentials
+        provider:
+          keycloak:
+            token-uri: ${KEYCLOAK_TOKEN_URI:http://localhost:8081/realms/car-platform/protocol/openid-connect/token}
+

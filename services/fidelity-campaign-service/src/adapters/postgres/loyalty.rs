@@ -434,7 +434,7 @@ impl LoyaltyManagementRepository for PgCouponRepository {
 
     async fn list_tiers(&self) -> Result<Vec<LoyaltyTierLevel>, anyhow::Error> {
         let rows = sqlx::query(
-            r#"SELECT niveau, seuil_min, multiplicateur::double precision AS multiplier, ordre
+            r#"SELECT niveau, seuil_min, multiplicateur::double precision AS multiplier, ordre::integer AS ordre
                FROM niveau_fidelite ORDER BY ordre"#,
         )
         .fetch_all(&self.pool)

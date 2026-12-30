@@ -13,5 +13,9 @@ public record KeycloakAdminProperties(
         @NotNull URI baseUrl,
         @NotBlank String realm,
         @NotBlank String clientId,
-        @NotBlank String clientSecret) {
+        String clientSecret) {
+
+    public boolean configured() {
+        return clientSecret != null && !clientSecret.isBlank();
+    }
 }

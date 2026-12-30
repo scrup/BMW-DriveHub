@@ -1,3 +1,4 @@
+import { retryRead } from '@/src/utils/serviceIssue';
 import { useState, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -12,7 +13,8 @@ export function QueryProvider({ children }: QueryProviderProps) {
         defaultOptions: {
           queries: {
             staleTime: 30_000,
-            retry: 1,
+            retry: retryRead,
+            retryDelay: 1500,
             refetchOnWindowFocus: false,
           },
         },

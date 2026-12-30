@@ -19,4 +19,7 @@ public interface MaintenanceRepository
     List<MaintenanceRequest> findByTechnicianId(String technicianId);
 
     List<MaintenanceRequest> findByStatus(MaintenanceStatus status);
+
+    List<MaintenanceRequest> findByStatusAndCompletionEventPublishedFalseAndCompletionEventIsNotNull(
+            MaintenanceStatus status);
 }

@@ -10,7 +10,7 @@ import type {
 } from '@/src/types/event';
 
 export const eventService = {
-  async list(params: EventFilterParams = {}): Promise<PaginatedResponse<BmwEvent>> {
+  async list(params: EventFilterParams = {}): Promise<PaginatedResponse<BmwEvent> & { eventReadOnly?: boolean }> {
     if (isPreviewModeEnabled()) {
       return previewGateway.listEvents(params);
     }
@@ -56,8 +56,7 @@ export const eventService = {
       return previewGateway.toggleEventRegistration(eventId, userId, true);
     }
     const response = await httpClient.post<BmwEvent>(
-      API_ENDPOINTS.EVENT_SERVICE.REGISTER(eventId),
-      { userId }
+      API_ENDPOINTS.EVENT_SERVICE.REGISTER(eventId)
     );
     return response.data;
   },
@@ -67,8 +66,7 @@ export const eventService = {
       return previewGateway.toggleEventRegistration(eventId, userId, false);
     }
     const response = await httpClient.post<BmwEvent>(
-      API_ENDPOINTS.EVENT_SERVICE.UNREGISTER(eventId),
-      { userId }
+      API_ENDPOINTS.EVENT_SERVICE.UNREGISTER(eventId)
     );
     return response.data;
   },

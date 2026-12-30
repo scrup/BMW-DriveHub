@@ -5,31 +5,51 @@ import java.time.Instant;
 import java.util.List;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.bmw.maintenance.dto.MaintenanceCreateRequest;
 import com.bmw.maintenance.dto.MaintenanceUpdateRequest;
 import com.bmw.maintenance.entity.MaintenanceRequest;
+import com.bmw.maintenance.dto.TechnicianWorkReport;
 import com.bmw.maintenance.entity.MaintenanceStatus;
+import com.bmw.maintenance.event.MaintenanceCompletedEvent;
 import com.bmw.maintenance.repository.MaintenanceRepository;
 
 @Service
 public class MaintenanceService {
 
     private final MaintenanceRepository repository;
+    private final VehicleCatalogueLookupService vehicleCatalogue;
+    private final boolean completionEventsEnabled;
 
-    public MaintenanceService(MaintenanceRepository repository) {
+    public MaintenanceService(
+            MaintenanceRepository repository,
+            VehicleCatalogueLookupService vehicleCatalogue) {
+        this(repository, vehicleCatalogue, false);
+    }
+
+    @Autowired
+    public MaintenanceService(
+            MaintenanceRepository repository,
+            VehicleCatalogueLookupService vehicleCatalogue,
+            @Value("${maintenance.events.enabled:false}") boolean completionEventsEnabled) {
         this.repository = repository;
+        this.vehicleCatalogue = vehicleCatalogue;
+        this.completionEventsEnabled = completionEventsEnabled;
     }
 
     // create request
     public MaintenanceRequest create(
             MaintenanceCreateRequest request, String clientId) {
 
+        var vehicle = vehicleCatalogue.requireVehicle(request.vehicleId());
         MaintenanceRequest maintenance = new MaintenanceRequest();
 
         maintenance.setVehicleId(request.vehicleId());
+        maintenance.setVehicleModel(vehicle.model());
         maintenance.setClientId(clientId);
         maintenance.setDescription(request.description());
         maintenance.setMaintenanceType(request.maintenanceType());
@@ -73,28 +93,38 @@ public class MaintenanceService {
 
     // update request
     public MaintenanceRequest update(
-            String id, MaintenanceUpdateRequest request) {
+            String id, MaintenanceUpdateRequest request, String actorId, boolean admin) {
 
         MaintenanceRequest maintenance = getRequest(id);
+        requireOwnerOrAdmin(maintenance, actorId, admin);
+        var vehicle = request.vehicleId().equals(maintenance.getVehicleId())
+                ? null : vehicleCatalogue.requireVehicle(request.vehicleId());
 
-        if (maintenance.getStatus() != MaintenanceStatus.PENDING) {
+        if (!admin && maintenance.getStatus() != MaintenanceStatus.PENDING) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "Only pending requests can be updated");
         }
 
         maintenance.setVehicleId(request.vehicleId());
+        if (vehicle != null) {
+            maintenance.setVehicleModel(vehicle.model());
+        }
         maintenance.setDescription(request.description());
         maintenance.setMaintenanceType(request.maintenanceType());
         maintenance.setPriority(request.priority());
+        if (admin && request.clientId() != null && !request.clientId().isBlank()) {
+            maintenance.setClientId(request.clientId().trim());
+        }
         maintenance.setUpdatedAt(Instant.now());
 
         return repository.save(maintenance);
     }
 
     // delete request
-    public void delete(String id) {
+    public void delete(String id, String actorId, boolean admin) {
         MaintenanceRequest maintenance = getRequest(id);
+        requireOwnerOrAdmin(maintenance, actorId, admin);
 
         if (maintenance.getStatus() != MaintenanceStatus.PENDING) {
             throw new ResponseStatusException(
@@ -152,8 +182,9 @@ public class MaintenanceService {
     }
 
     // start intervention
-    public MaintenanceRequest start(String id) {
+    public MaintenanceRequest start(String id, String actorId, boolean admin) {
         MaintenanceRequest maintenance = getRequest(id);
+        requireTechnicianOrAdmin(maintenance, actorId, admin);
 
         if (maintenance.getStatus() != MaintenanceStatus.SCHEDULED) {
             throw new ResponseStatusException(
@@ -169,9 +200,16 @@ public class MaintenanceService {
 
     // complete intervention
     public MaintenanceRequest complete(
-            String id, BigDecimal cost, String technicianReport) {
+            String id, BigDecimal cost, String technicianReport, String actorId, boolean admin) {
+        return complete(id, cost, technicianReport, actorId, admin, null);
+    }
+
+    public MaintenanceRequest complete(
+            String id, BigDecimal cost, String technicianReport, String actorId, boolean admin,
+            TechnicianWorkReport workReport) {
 
         MaintenanceRequest maintenance = getRequest(id);
+        requireTechnicianOrAdmin(maintenance, actorId, admin);
 
         if (maintenance.getStatus() != MaintenanceStatus.IN_PROGRESS) {
             throw new ResponseStatusException(
@@ -193,16 +231,22 @@ public class MaintenanceService {
 
         maintenance.setCost(cost);
         maintenance.setTechnicianReport(technicianReport);
+        maintenance.setWorkReport(workReport);
         maintenance.setCompletionDate(Instant.now());
         maintenance.setStatus(MaintenanceStatus.COMPLETED);
         maintenance.setUpdatedAt(Instant.now());
+        if (completionEventsEnabled) {
+            maintenance.setCompletionEvent(MaintenanceCompletedEvent.from(maintenance));
+            maintenance.setCompletionEventPublished(false);
+        }
 
         return repository.save(maintenance);
     }
 
     // cancel request
-    public MaintenanceRequest cancel(String id) {
+    public MaintenanceRequest cancel(String id, String actorId, boolean admin) {
         MaintenanceRequest maintenance = getRequest(id);
+        requireOwnerOrAdmin(maintenance, actorId, admin);
 
         if (maintenance.getStatus() != MaintenanceStatus.PENDING
                 && maintenance.getStatus() != MaintenanceStatus.SCHEDULED) {
@@ -223,5 +267,19 @@ public class MaintenanceService {
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
                         "Maintenance request not found"));
+    }
+
+    private void requireOwnerOrAdmin(MaintenanceRequest maintenance, String actorId, boolean admin) {
+        if (!admin && (actorId == null || !actorId.equals(maintenance.getClientId()))) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "You can only manage your own maintenance requests");
+        }
+    }
+
+    private void requireTechnicianOrAdmin(MaintenanceRequest maintenance, String actorId, boolean admin) {
+        if (!admin && (actorId == null || !actorId.equals(maintenance.getTechnicianId()))) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "Only the assigned technician can work on this maintenance request");
+        }
     }
 }

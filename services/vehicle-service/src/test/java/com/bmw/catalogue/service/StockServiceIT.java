@@ -156,6 +156,93 @@ class StockServiceIT {
         assertThat(stocks.list(1, 10, DEFAULT).items()).isEmpty();
     }
 
+    @Autowired StockHoldService holds;
+
+    @org.junit.jupiter.api.RepeatedTest(5)
+    void concurrentHoldsAndReplays() throws Exception {
+        transactions.executeWithoutResult(tx -> setup());
+        UUID id = add(VIN);
+        int callers = 8;
+        try (var executor = Executors.newFixedThreadPool(callers)) {
+            var start = new CyclicBarrier(callers);
+            java.util.concurrent.Callable<UUID> reserve = () -> {
+                var key = UUID.randomUUID();
+                start.await(10, TimeUnit.SECONDS);
+                try {
+                    return holds.apply(key,id,StockHoldService.Action.HOLD).reservationId();
+                } catch (com.bmw.catalogue.exception.BusinessConflictException conflict) {
+                    return null;
+                }
+            };
+            var requests = java.util.stream.IntStream.range(0,callers)
+                    .mapToObj(i -> executor.submit(reserve)).toList();
+            var winners = new java.util.ArrayList<UUID>();
+            for (var request : requests) {
+                var winner = request.get(20,TimeUnit.SECONDS);
+                if (winner != null) winners.add(winner);
+            }
+            assertThat(winners).hasSize(1);
+            var key = winners.getFirst();
+            var retryStart = new CyclicBarrier(callers);
+            var retries = java.util.stream.IntStream.range(0,callers).mapToObj(i -> executor.submit(() -> {
+                retryStart.await(10,TimeUnit.SECONDS);
+                return holds.apply(key,id,StockHoldService.Action.HOLD);
+            })).toList();
+            for (var retry : retries) {
+                assertThat(retry.get(20,TimeUnit.SECONDS))
+                    .isEqualTo(new StockHoldService.Receipt(key,id,"HELD"));
+            }
+            assertThat(holds.available(modelId,dealerId)).isEmpty();
+            assertThat(current().stockQuantity()).isZero();
+            for (int i=0; i<2; i++)
+                assertThat(holds.apply(key,id,StockHoldService.Action.RELEASE).state()).isEqualTo("RELEASED");
+            assertThat(current().stockQuantity()).isOne();
+            // A simultaneous payment and cancellation must produce just one terminal receipt.
+            var raceKey = UUID.randomUUID();
+            holds.apply(raceKey,id,StockHoldService.Action.HOLD);
+            var finish = new CyclicBarrier(2);
+            var transitions = java.util.List.of(StockHoldService.Action.RELEASE,StockHoldService.Action.CONFIRM);
+            var outcomes = transitions.stream().map(action -> executor.submit(() -> {
+                finish.await(10,TimeUnit.SECONDS);
+                try {
+                    return holds.apply(raceKey,id,action);
+                } catch (com.bmw.catalogue.exception.BusinessConflictException conflict) {
+                    return null;
+                }
+            })).toList();
+            var release = outcomes.get(0).get(20,TimeUnit.SECONDS);
+            var confirm = outcomes.get(1).get(20,TimeUnit.SECONDS);
+            assertThat(release == null).isNotEqualTo(confirm == null);
+            if (confirm != null) {
+                assertThat(confirm.state()).isEqualTo("CONFIRMED");
+                assertThat(holds.apply(raceKey,id,StockHoldService.Action.CONFIRM)).isEqualTo(confirm);
+                assertThatThrownBy(() -> holds.apply(raceKey,id,StockHoldService.Action.RELEASE))
+                        .isInstanceOf(com.bmw.catalogue.exception.BusinessConflictException.class);
+                assertThat(current().stockQuantity()).isZero();
+                return;
+            }
+            assertThat(release.state()).isEqualTo("RELEASED");
+            assertThat(holds.apply(raceKey,id,StockHoldService.Action.RELEASE)).isEqualTo(release);
+            assertThat(current().stockQuantity()).isOne();
+            var order = UUID.randomUUID();
+            holds.apply(order,id,StockHoldService.Action.HOLD);
+            for (int i=0; i<2; i++)
+                assertThat(holds.apply(order,id,StockHoldService.Action.CONFIRM).state()).isEqualTo("CONFIRMED");
+            assertThatThrownBy(() -> holds.apply(order,id,StockHoldService.Action.RELEASE))
+                .isInstanceOf(com.bmw.catalogue.exception.BusinessConflictException.class);
+            assertThat(current().stockQuantity()).isZero();
+        } finally {
+            transactions.executeWithoutResult(tx -> {
+                em.createNativeQuery("delete from catalogue.stock_holds where instance_id=:id").setParameter("id",id).executeUpdate();
+                em.createQuery("delete from Stock s where s.modele.id=:id").setParameter("id",modelId).executeUpdate();
+                em.remove(em.find(ExemplaireVehicule.class,id));
+                em.remove(em.find(ModeleVehicule.class,modelId));
+                em.remove(em.find(Concession.class,dealerId));
+                em.remove(em.find(Categorie.class,categoryId));
+            });
+        }
+    }
+
     @Test
     void concurrentFirstInsertsShareOneStock() throws Exception {
         transactions.executeWithoutResult(tx -> setup());

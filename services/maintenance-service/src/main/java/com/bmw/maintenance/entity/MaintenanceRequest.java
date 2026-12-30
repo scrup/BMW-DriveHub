@@ -7,6 +7,9 @@ import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 
+import com.bmw.maintenance.event.MaintenanceCompletedEvent;
+import com.bmw.maintenance.dto.TechnicianWorkReport;
+
 @Document(collection = "maintenance_requests")
 public class MaintenanceRequest {
 
@@ -15,6 +18,7 @@ public class MaintenanceRequest {
 
     @Indexed
     private String vehicleId;
+    private String vehicleModel;
 
     @Indexed
     private String clientId;
@@ -35,8 +39,11 @@ public class MaintenanceRequest {
     private Instant completionDate;
     private BigDecimal cost;
     private String technicianReport;
+    private TechnicianWorkReport workReport;
     private Instant createdAt;
     private Instant updatedAt;
+    private MaintenanceCompletedEvent completionEvent;
+    private boolean completionEventPublished;
 
     public MaintenanceRequest() {
     }
@@ -55,6 +62,14 @@ public class MaintenanceRequest {
 
     public void setVehicleId(String vehicleId) {
         this.vehicleId = vehicleId;
+    }
+
+    public String getVehicleModel() {
+        return vehicleModel;
+    }
+
+    public void setVehicleModel(String vehicleModel) {
+        this.vehicleModel = vehicleModel;
     }
 
     public String getClientId() {
@@ -137,6 +152,14 @@ public class MaintenanceRequest {
         this.technicianReport = technicianReport;
     }
 
+    public TechnicianWorkReport getWorkReport() {
+        return workReport;
+    }
+
+    public void setWorkReport(TechnicianWorkReport workReport) {
+        this.workReport = workReport;
+    }
+
     public Instant getCreatedAt() {
         return createdAt;
     }
@@ -151,5 +174,21 @@ public class MaintenanceRequest {
 
     public void setUpdatedAt(Instant updatedAt) {
         this.updatedAt = updatedAt;
+    }
+
+    public MaintenanceCompletedEvent getCompletionEvent() {
+        return completionEvent;
+    }
+
+    public void setCompletionEvent(MaintenanceCompletedEvent completionEvent) {
+        this.completionEvent = completionEvent;
+    }
+
+    public boolean isCompletionEventPublished() {
+        return completionEventPublished;
+    }
+
+    public void setCompletionEventPublished(boolean completionEventPublished) {
+        this.completionEventPublished = completionEventPublished;
     }
 }

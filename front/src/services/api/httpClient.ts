@@ -20,10 +20,6 @@ export function registerAuthInterceptors(
   onUnauthorized = unauthorizedCallback;
 }
 
-export function getRegisteredAccessToken(): string | null {
-  return getAccessToken();
-}
-
 export const httpClient = axios.create({
   baseURL: API_GATEWAY_BASE_URL,
   timeout: 12000,
@@ -47,14 +43,15 @@ httpClient.interceptors.request.use(
 httpClient.interceptors.response.use(
   (response) => response,
   (error: AxiosError<Partial<ApiErrorPayload>>) => {
-    const status = error.response?.status ?? 500;
+    const status = error.response?.status ?? 0;
     if (status === 401) {
       onUnauthorized();
     }
 
     const payload: ApiErrorPayload = {
       status,
-      code: error.response?.data?.code ?? 'GATEWAY_ERROR',
+      code: error.response?.data?.code ??
+        (['ECONNABORTED', 'ETIMEDOUT'].includes(error.code ?? '') ? 'TIMEOUT' : 'GATEWAY_ERROR'),
       message:
         error.response?.data?.message ??
         error.response?.data?.detail ??

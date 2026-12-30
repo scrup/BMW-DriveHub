@@ -149,9 +149,11 @@ public class KeycloakUserService {
                 .retrieve()
                 .body(new ParameterizedTypeReference<>() {
                 });
-        String role = roles != null && roles.stream().anyMatch(item -> "ADMIN".equals(item.name()))
-                ? "ADMIN"
-                : "CUSTOMER";
+        String role = roles == null ? "CUSTOMER" : roles.stream()
+                .map(KeycloakRoleRepresentation::name)
+                .filter(name -> "ADMIN".equalsIgnoreCase(name) || "TECHNICIEN".equalsIgnoreCase(name))
+                .findFirst()
+                .orElse("CUSTOMER");
         return new KeycloakUserResponse(
                 user.id(), user.username(), user.firstName(), user.lastName(), user.email(),
                 user.enabled(), role, user.emailVerified(), user.createdTimestamp());
@@ -184,12 +186,13 @@ public class KeycloakUserService {
             throw keycloakFailure("reading the user's realm role mappings", exception);
         }
 
-        if (current != null && current.stream().anyMatch(item -> desiredRole.equals(item.name()))) {
+        if (current != null && current.stream().anyMatch(item -> desiredRole.equalsIgnoreCase(item.name()))) {
             return;
         }
         if (current != null) {
             List<KeycloakRoleRepresentation> managed = current.stream()
-                    .filter(item -> "ADMIN".equals(item.name()) || "CUSTOMER".equals(item.name()))
+                    .filter(item -> "ADMIN".equalsIgnoreCase(item.name()) || "CUSTOMER".equalsIgnoreCase(item.name())
+                            || "TECHNICIEN".equalsIgnoreCase(item.name()))
                     .toList();
             if (!managed.isEmpty()) {
                 try {
@@ -252,6 +255,9 @@ public class KeycloakUserService {
     }
 
     private String requestAdminToken() {
+        if (!properties.configured()) {
+            throw new DirectoryNotConfiguredException();
+        }
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
         form.add("grant_type", "client_credentials");
         form.add("client_id", properties.clientId());

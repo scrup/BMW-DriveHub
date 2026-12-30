@@ -1,0 +1,17 @@
+# Wi-Fi addresses retained from the existing Maintenance service configuration.
+server:
+  address: ${SERVER_ADDRESS:192.168.0.151}
+  port: ${SERVER_PORT:8084}
+
+eureka:
+  client:
+    register-with-eureka: true
+    fetch-registry: true
+    service-url:
+      defaultZone: ${EUREKA_SERVER_URL:http://192.168.0.152:8761/eureka/}
+  instance:
+    prefer-ip-address: true
+    ip-address: ${EUREKA_INSTANCE_IP:192.168.0.151}
+    hostname: ${EUREKA_INSTANCE_HOSTNAME:192.168.0.151}
+    non-secure-port: ${SERVER_PORT:8084}
+

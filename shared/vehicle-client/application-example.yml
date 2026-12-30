@@ -1,0 +1,40 @@
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_SERVER_URL}
+    fetch-registry: true
+  instance:
+    prefer-ip-address: true
+    ip-address: ${SERVICE_IP}
+spring:
+  cloud:
+    loadbalancer:
+      retry:
+        enabled: false
+    openfeign:
+      circuitbreaker:
+        enabled: true
+      client:
+        config:
+          vehicle-catalogue-service:
+            connectTimeout: 1500
+            readTimeout: 3500
+            loggerLevel: none
+resilience4j:
+  timelimiter:
+    configs:
+      default:
+        timeoutDuration: 6s
+  circuitbreaker:
+    configs:
+      default:
+        ignoreExceptions:
+          - feign.FeignException$BadRequest
+          - feign.FeignException$NotFound
+          - feign.FeignException$Conflict
+          - feign.FeignException$Forbidden
+          - feign.FeignException$Unauthorized
+        slidingWindowSize: 20
+        minimumNumberOfCalls: 10
+        failureRateThreshold: 50
+        waitDurationInOpenState: 20s

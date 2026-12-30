@@ -42,6 +42,10 @@ const PREVIEW_PROFILES: Record<UserRole, AuthUser> = {
     id: 'usr-admin-01', email: 'admin@bmw-platform.example', firstName: 'Marcus',
     lastName: 'Vogt', role: UserRole.ADMIN, lastLoginAt: new Date().toISOString(),
   },
+  [UserRole.TECHNICIEN]: {
+    id: 'usr-tech-01', email: 'technician@bmw-platform.example', firstName: 'Eva',
+    lastName: 'Fischer', role: UserRole.TECHNICIEN, lastLoginAt: new Date().toISOString(),
+  },
 };
 
 function userFromToken(token: CarPlatformToken): AuthUser | null {
@@ -79,8 +83,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    registerAuthInterceptors(() => accessTokenRef.current, clearSession);
-  }, [clearSession]);
+    // A downstream service can reject the gateway even with a valid user session.
+    // Let Keycloak confirm the session without replaying the failed API request.
+    let checking = false;
+    registerAuthInterceptors(() => accessTokenRef.current, () => {
+      const token = accessTokenRef.current;
+      if (checking || !token || !keycloak.authenticated) return;
+      checking = true;
+      void keycloak.updateToken(-1)
+        .then(() => {
+          if (accessTokenRef.current === token) syncKeycloakSession();
+        })
+        .catch(() => {
+          if (accessTokenRef.current === token) clearSession();
+        })
+        .finally(() => { checking = false; });
+    });
+  }, [clearSession, syncKeycloakSession]);
 
   useEffect(() => {
     if (previewEnabled) return;

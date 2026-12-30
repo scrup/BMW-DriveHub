@@ -2,17 +2,23 @@ import { formatCurrency } from '@/src/utils/formatters';
 import { MaintenanceStatus, type MaintenanceRecord } from '@/src/types/maintenance';
 
 interface AnalyticsChartsProps {
+  revenueUnavailable?: boolean;
+  maintenanceUnavailable?: boolean;
   monthlyRevenue: { month: string; revenue: number; units: number }[];
   maintenanceRecords: MaintenanceRecord[];
 }
 
 export function AnalyticsCharts({
+  revenueUnavailable,
+  maintenanceUnavailable,
   monthlyRevenue,
   maintenanceRecords,
 }: AnalyticsChartsProps) {
   const maxRevenue = Math.max(...monthlyRevenue.map((d) => d.revenue), 1);
 
   const statusCounts = [
+    { label: 'Pending', count: maintenanceRecords.filter(m => m.status === MaintenanceStatus.PENDING).length, color: 'bg-sky-500' },
+    { label: 'Cancelled', count: maintenanceRecords.filter(m => m.status === MaintenanceStatus.CANCELLED).length, color: 'bg-slate-500' },
     {
       label: 'Scheduled',
       count: maintenanceRecords.filter((m) => m.status === MaintenanceStatus.SCHEDULED).length,
@@ -33,7 +39,9 @@ export function AnalyticsCharts({
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-      <div className="rounded-lg border border-border bg-card p-6 lg:col-span-2">
+      {revenueUnavailable ? (
+        <p className="rounded-lg border border-border bg-card p-6 text-sm text-muted-foreground lg:col-span-2">Order and invoicing data unavailable</p>
+      ) : <div className="rounded-lg border border-border bg-card p-6 lg:col-span-2">
         <div className="mb-6 flex flex-wrap items-baseline justify-between gap-2">
           <div>
             <h2 className="text-base font-semibold text-foreground">
@@ -76,9 +84,11 @@ export function AnalyticsCharts({
             );
           })}
         </div>
-      </div>
+      </div>}
 
-      <div className="rounded-lg border border-border bg-card p-6 flex flex-col justify-between">
+      {maintenanceUnavailable ? (
+        <p className="rounded-lg border border-border bg-card p-6 text-sm text-muted-foreground">Workshop data unavailable</p>
+      ) : <div className="rounded-lg border border-border bg-card p-6 flex flex-col justify-between">
         <div>
           <h2 className="text-base font-semibold text-foreground">Maintenance Service</h2>
           <p className="text-xs text-muted-foreground">
@@ -114,7 +124,7 @@ export function AnalyticsCharts({
             {maintenanceRecords.length}
           </span>
         </div>
-      </div>
+      </div>}
     </div>
   );
 }

@@ -56,15 +56,19 @@ export const API_ENDPOINTS = {
   },
   RECLAMATION_SERVICE: {
     BASE: '/api/v1/reclamations',
-    STREAM: '/api/v1/reclamations/stream',
     BY_ID: (id: string) => `/api/v1/reclamations/${id}`,
     STATUS: (id: string) => `/api/v1/reclamations/${id}/status`,
     REPLY: (id: string) => `/api/v1/reclamations/${id}/replies`,
     SATISFACTION: (id: string) => `/api/v1/reclamations/${id}/satisfaction`,
   },
   MAINTENANCE_SERVICE: {
-    BASE: '/api/v1/maintenance',
-    BY_ID: (id: string) => `/api/v1/maintenance/${id}`,
-    STATUS: (id: string) => `/api/v1/maintenance/${id}/status`,
+    BASE: '/api/maintenance',
+    BY_ID: (id: string) => `/api/maintenance/${encodeURIComponent(id)}`,
+    MY_REQUESTS: '/api/maintenance/my-requests',
+    ASSIGN: (id: string) => `/api/maintenance/${encodeURIComponent(id)}/assign`,
+    SCHEDULE: (id: string) => `/api/maintenance/${encodeURIComponent(id)}/schedule`,
+    START: (id: string) => `/api/maintenance/${encodeURIComponent(id)}/start`,
+    COMPLETE: (id: string) => `/api/maintenance/${encodeURIComponent(id)}/complete`,
+    CANCEL: (id: string) => `/api/maintenance/${encodeURIComponent(id)}/cancel`,
   },
 } as const;

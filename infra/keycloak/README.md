@@ -11,7 +11,7 @@ This folder runs a local Keycloak development server, imports the `car-platform`
 
 PostgreSQL data persists in the `keycloak_db_data` Docker volume. Switching from the previous development database creates a fresh Keycloak database; existing users and realm changes in the old volume are not automatically migrated. The old `keycloak_data` volume is left untouched.
 
-The imported realm config creates a public SPA client using Authorization Code with PKCE S256 and a gateway audience. The browser client has no secret. Do not add a client secret to the frontend.
+The imported realm config creates a public SPA client using Authorization Code with PKCE S256, and adds audiences for the gateway, Vehicle service, and Maintenance service. The browser client has no secret. Do not add a client secret to the frontend. It also defines bearer-only service clients and the `CUSTOMER`, `ADMIN`, and `TECHNICIEN` realm roles. Assign `ADMIN` for Vehicle service mutations; catalogue reads remain public.
 
 For coupon calls, the Keycloak user subject (`sub`) must be the UUID stored as `compte_fidelite.client_id`; otherwise the Rust ownership check correctly returns 403. Campaign administration requires the `ADMIN` role.
 

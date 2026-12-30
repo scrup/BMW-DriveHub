@@ -131,7 +131,7 @@ export function UserManagementPage() {
           <TableSkeleton rows={5} />
         ) : isError ? (
           <div className="p-6">
-            <ErrorState message={extractApiErrorMessage(error)} onRetry={() => void refetch()} />
+            <ErrorState error={error} message={extractApiErrorMessage(error)} onRetry={() => void refetch()} />
           </div>
         ) : !data || data.length === 0 ? (
           <EmptyState
@@ -244,6 +244,7 @@ export function UserManagementPage() {
                 <Select value={draft.role} onChange={(event) => update('role', event.target.value as UserRole)}>
                   <option value={UserRole.CUSTOMER}>CUSTOMER</option>
                   <option value={UserRole.ADMIN}>ADMIN</option>
+                  <option value={UserRole.TECHNICIEN}>TECHNICIEN</option>
                 </Select>
               </label>
               <label className="block space-y-1.5 text-sm">

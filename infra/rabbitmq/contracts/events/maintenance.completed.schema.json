@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bmw-drivehub.local/contracts/events/maintenance.completed.schema.json",
+  "title": "BMW DriveHub maintenance.completed",
+  "description": "Draft event payload. Do not publish until the shared contract is approved by the participating teams.",
+  "x-contract-status": "PENDING_TEAM_APPROVAL",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "eventId",
+    "eventType",
+    "schemaVersion",
+    "maintenanceId",
+    "customerId",
+    "vehicleId",
+    "totalCost",
+    "occurredAt"
+  ],
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Stable idempotency key; consumers should deduplicate by this value."
+    },
+    "eventType": {
+      "const": "maintenance.completed"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "maintenanceId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "customerId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Keycloak subject ID for the customer who owns the request."
+    },
+    "vehicleId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "totalCost": {
+      "type": "number",
+      "minimum": 0
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

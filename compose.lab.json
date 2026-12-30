@@ -1,0 +1,335 @@
+{
+  "name": "drivehub-compose",
+  "services": {
+    "catalogue-db": {
+      "image": "postgres:16-alpine",
+      "environment": {
+        "POSTGRES_USER": "catalogue",
+        "POSTGRES_PASSWORD": "${LAB_CATALOGUE_PASSWORD:?required}",
+        "POSTGRES_DB": "catalogue"
+      },
+      "networks": [
+        "cataloguedb"
+      ],
+      "volumes": [
+        "cataloguedata:/var/lib/postgresql/data"
+      ],
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "pg_isready -U catalogue -d catalogue"
+        ],
+        "interval": "10s",
+        "timeout": "5s",
+        "retries": 15,
+        "start_period": "30s"
+      }
+    },
+    "identity-db": {
+      "image": "postgres:16-alpine",
+      "environment": {
+        "POSTGRES_USER": "identity",
+        "POSTGRES_PASSWORD": "${LAB_IDENTITY_PASSWORD:?required}",
+        "POSTGRES_DB": "identity"
+      },
+      "networks": [
+        "identitydb"
+      ],
+      "volumes": [
+        "identitydata:/var/lib/postgresql/data"
+      ],
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "pg_isready -U identity -d identity"
+        ],
+        "interval": "10s",
+        "timeout": "5s",
+        "retries": 15,
+        "start_period": "30s"
+      }
+    },
+    "keycloak": {
+      "image": "quay.io/keycloak/keycloak:26.8.2",
+      "networks": [
+        "app",
+        "identitydb"
+      ],
+      "command": [
+        "start-dev",
+        "--import-realm"
+      ],
+      "volumes": [
+        "./infra/docker/realm.json:/opt/keycloak/data/import/car-platform-realm.json:ro"
+      ],
+      "environment": {
+        "KC_HOSTNAME": "http://localhost:28081",
+        "KC_HEALTH_ENABLED": "true",
+        "KC_DB": "postgres",
+        "KC_DB_URL": "jdbc:postgresql://identity-db:5432/identity",
+        "KC_DB_USERNAME": "identity",
+        "KC_DB_PASSWORD": "${LAB_IDENTITY_PASSWORD:?required}",
+        "KC_BOOTSTRAP_ADMIN_USERNAME": "lab-admin",
+        "KC_BOOTSTRAP_ADMIN_PASSWORD": "${LAB_KC_PASSWORD:?required}",
+        "DOCKER_USER_SECRET": "${LAB_USER_SECRET:?required}"
+      },
+      "depends_on": {
+        "identity-db": {
+          "condition": "service_healthy"
+        }
+      },
+      "ports": [
+        "127.0.0.1:28081:8080"
+      ],
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "bash -ec \"exec 3<>/dev/tcp/127.0.0.1/9000; printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3; grep -q '200 OK' <&3\""
+        ],
+        "interval": "10s",
+        "timeout": "5s",
+        "retries": 15,
+        "start_period": "30s"
+      }
+    },
+    "rabbit": {
+      "image": "rabbitmq:4-management",
+      "hostname": "rabbit",
+      "networks": [
+        "app"
+      ],
+      "volumes": [
+        "rabbitdata:/var/lib/rabbitmq"
+      ],
+      "ports": [
+        "127.0.0.1:35672:15672"
+      ],
+      "environment": {
+        "RABBITMQ_DEFAULT_USER": "bootstrap",
+        "RABBITMQ_DEFAULT_PASS": "${RABBIT_ADMIN_PASSWORD:?required}"
+      },
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "rabbitmq-diagnostics -q ping"
+        ],
+        "interval": "10s",
+        "timeout": "5s",
+        "retries": 15,
+        "start_period": "30s"
+      }
+    },
+    "eureka": {
+      "build": "./infra/eureka-server",
+      "networks": [
+        "app"
+      ],
+      "environment": {
+        "SERVER_ADDRESS": "0.0.0.0",
+        "EUREKA_SERVER_URL": "http://eureka:8761/eureka/",
+        "EUREKA_INSTANCE_HOSTNAME": "eureka",
+        "EUREKA_INSTANCE_PREFER_IP_ADDRESS": "false"
+      },
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "curl -fsS http://127.0.0.1:8761/eureka/apps >/dev/null"
+        ],
+        "interval": "10s",
+        "timeout": "5s",
+        "retries": 15,
+        "start_period": "30s"
+      }
+    },
+    "vehicle": {
+      "build": "./services/vehicle-service",
+      "networks": [
+        "app",
+        "cataloguedb"
+      ],
+      "environment": {
+        "SERVER_ADDRESS": "0.0.0.0",
+        "EUREKA_SERVER_URL": "http://eureka:8761/eureka/",
+        "EUREKA_INSTANCE_HOSTNAME": "vehicle",
+        "EUREKA_INSTANCE_PREFER_IP_ADDRESS": "false",
+        "SPRING_PROFILES_ACTIVE": "dev",
+        "DB_URL": "jdbc:postgresql://catalogue-db:5432/catalogue",
+        "DB_USER": "catalogue",
+        "VEHICLE_STOCK_PUBLISH": "true",
+        "VEHICLE_RABBIT_HOST": "rabbit",
+        "RABBIT_VEHICLE_CATALOGUE_PASSWORD": "${RABBIT_VEHICLE_CATALOGUE_PASSWORD:?required}",
+        "DB_PASSWORD": "${LAB_CATALOGUE_PASSWORD:?required}"
+      },
+      "depends_on": {
+        "rabbit": {
+          "condition": "service_healthy"
+        },
+        "catalogue-db": {
+          "condition": "service_healthy"
+        },
+        "eureka": {
+          "condition": "service_healthy"
+        }
+      },
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "curl -fsS http://127.0.0.1:8083/api/v1/vehicles?pageSize=1 >/dev/null"
+        ],
+        "interval": "10s",
+        "timeout": "5s",
+        "retries": 15,
+        "start_period": "30s"
+      }
+    },
+    "users": {
+      "build": "./services/user-management-service",
+      "networks": [
+        "app"
+      ],
+      "environment": {
+        "SERVER_ADDRESS": "0.0.0.0",
+        "EUREKA_SERVER_URL": "http://eureka:8761/eureka/",
+        "EUREKA_INSTANCE_HOSTNAME": "users",
+        "EUREKA_INSTANCE_PREFER_IP_ADDRESS": "false",
+        "KEYCLOAK_ADMIN_CLIENT_SECRET": "${LAB_USER_SECRET:?required}",
+        "KEYCLOAK_ISSUER_URI": "http://localhost:28081/realms/car-platform",
+        "KEYCLOAK_JWKS_URI": "http://keycloak:8080/realms/car-platform/protocol/openid-connect/certs",
+        "KEYCLOAK_BASE_URL": "http://keycloak:8080"
+      },
+      "depends_on": {
+        "keycloak": {
+          "condition": "service_healthy"
+        },
+        "eureka": {
+          "condition": "service_healthy"
+        }
+      },
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "curl -fsS http://127.0.0.1:8082/health >/dev/null"
+        ],
+        "interval": "10s",
+        "timeout": "5s",
+        "retries": 15,
+        "start_period": "30s"
+      }
+    },
+    "node": {
+      "build": "./api_gateway",
+      "networks": [
+        "app"
+      ],
+      "ports": [
+        "127.0.0.1:28080:18080"
+      ],
+      "environment": {
+        "BMW_DOCKER": "1",
+        "PORT": "18080",
+        "FRONTEND_ORIGIN": "http://localhost:23000",
+        "AUTH_PROXY_SECRET": "${LAB_NODE_SECRET:?required}",
+        "RABBIT_MONITOR_PASSWORD": "${RABBIT_MONITOR_PASSWORD:?required}",
+        "KEYCLOAK_ISSUER": "http://localhost:28081/realms/car-platform",
+        "KEYCLOAK_JWKS_URL": "http://keycloak:8080/realms/car-platform/protocol/openid-connect/certs",
+        "VEHICLE_SERVICE_URL": "http://vehicle:8083",
+        "USER_MANAGEMENT_SERVICE_URL": "http://users:8082"
+      },
+      "depends_on": {
+        "users": {
+          "condition": "service_healthy"
+        },
+        "vehicle": {
+          "condition": "service_healthy"
+        },
+        "rabbit": {
+          "condition": "service_healthy"
+        }
+      },
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "wget -qO- http://127.0.0.1:18080/health >/dev/null"
+        ],
+        "interval": "10s",
+        "timeout": "5s",
+        "retries": 15,
+        "start_period": "30s"
+      }
+    },
+    "spring": {
+      "build": "./platform/api-gateway",
+      "networks": [
+        "app"
+      ],
+      "environment": {
+        "SERVER_ADDRESS": "0.0.0.0",
+        "EUREKA_SERVER_URL": "http://eureka:8761/eureka/",
+        "EUREKA_INSTANCE_HOSTNAME": "spring",
+        "EUREKA_INSTANCE_PREFER_IP_ADDRESS": "false",
+        "SPRING_PROFILES_ACTIVE": "docker",
+        "SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI": "http://localhost:28081/realms/car-platform",
+        "SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI": "http://keycloak:8080/realms/car-platform/protocol/openid-connect/certs"
+      },
+      "depends_on": {
+        "node": {
+          "condition": "service_healthy"
+        },
+        "eureka": {
+          "condition": "service_healthy"
+        }
+      },
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "curl -fsS http://127.0.0.1:18090/health >/dev/null"
+        ],
+        "interval": "10s",
+        "timeout": "5s",
+        "retries": 15,
+        "start_period": "30s"
+      },
+      "ports": [
+        "127.0.0.1:28090:18090"
+      ]
+    },
+    "front": {
+      "build": "./front",
+      "networks": [
+        "app"
+      ],
+      "ports": [
+        "127.0.0.1:23000:80"
+      ],
+      "depends_on": {
+        "node": {
+          "condition": "service_healthy"
+        }
+      },
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "wget -qO- http://127.0.0.1/ >/dev/null"
+        ],
+        "interval": "10s",
+        "timeout": "5s",
+        "retries": 15,
+        "start_period": "30s"
+      }
+    }
+  },
+  "networks": {
+    "app": {},
+    "identitydb": {
+      "internal": true
+    },
+    "cataloguedb": {
+      "internal": true
+    }
+  },
+  "volumes": {
+    "cataloguedata": {},
+    "identitydata": {},
+    "rabbitdata": {}
+  }
+}

@@ -72,7 +72,7 @@ export function EventFormDialog({
         location: editingEvent.location,
         city: editingEvent.city,
         capacity: editingEvent.capacity,
-        featuredModelsText: editingEvent.featuredModels.join(', '),
+        featuredModelsText: (editingEvent.featuredModels ?? []).join(', '),
         imageUrl: editingEvent.imageUrl,
         description: editingEvent.description,
       });
@@ -83,6 +83,7 @@ export function EventFormDialog({
 
   const handleValid = async (values: EventFormValues) => {
     const payload: BmwEventPayload = {
+      coordinates: editingEvent?.coordinates,
       title: values.title,
       category: values.category,
       status: values.status,
@@ -131,7 +132,7 @@ export function EventFormDialog({
 
             <FormField id="evt-status" label="Status" required error={errors.status?.message}>
               <Select id="evt-status" {...register('status')}>
-                {Object.values(EventStatus).map((st) => (
+                {(editingEvent ? Object.values(EventStatus) : [EventStatus.UPCOMING, EventStatus.REGISTRATION_OPEN]).map((st) => (
                   <option key={st} value={st}>
                     {formatEnumLabel(st)}
                   </option>

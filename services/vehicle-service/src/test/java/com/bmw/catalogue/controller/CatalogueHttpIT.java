@@ -25,14 +25,22 @@ import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.client.ClientHttpRequestInterceptor;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "server.address=127.0.0.1",
@@ -49,8 +57,31 @@ class CatalogueHttpIT {
     @Autowired ConcessionService dealers;
     @Autowired TransactionTemplate transactions;
     @Autowired EntityManager em;
+    @MockBean JwtDecoder jwtDecoder;
     private UUID category;
     private UUID dealer;
+
+    @BeforeEach
+    void authenticateAdminWrites() {
+        Jwt admin = Jwt.withTokenValue("catalogue-it-token")
+                .header("alg", "none")
+                .issuer("http://localhost:8081/realms/car-platform")
+                .subject("catalogue-it-admin")
+                .issuedAt(Instant.now())
+                .expiresAt(Instant.now().plusSeconds(300))
+                .claim("aud", List.of("car-platform-vehicle-service"))
+                .claim("realm_access", Map.of("roles", List.of("ADMIN")))
+                .build();
+        when(jwtDecoder.decode("catalogue-it-token")).thenReturn(admin);
+        List<ClientHttpRequestInterceptor> interceptors = http.getRestTemplate().getInterceptors();
+        interceptors.add((request, body, execution) -> {
+            if (!HttpMethod.GET.matches(request.getMethod().name())) {
+                request.getHeaders().setBearerAuth("catalogue-it-token");
+            }
+            return execution.execute(request, body);
+        });
+        http.getRestTemplate().setInterceptors(interceptors);
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"categories", "dealerships", "models", "characteristics",

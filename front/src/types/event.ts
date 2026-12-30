@@ -10,6 +10,8 @@ export enum EventStatus {
   REGISTRATION_OPEN = 'REGISTRATION_OPEN',
   FULL = 'FULL',
   COMPLETED = 'COMPLETED',
+  CANCELLED = 'CANCELLED',
+  POSTPONED = 'POSTPONED',
 }
 
 export interface BmwEvent {
@@ -21,6 +23,7 @@ export interface BmwEvent {
   timeRange: string;
   location: string;
   city: string;
+  coordinates?: { latitude: number; longitude: number };
   capacity: number;
   registeredCount: number;
   registeredUserIds: string[];
@@ -46,6 +49,7 @@ export interface BmwEventPayload {
   timeRange: string;
   location: string;
   city: string;
+  coordinates?: { latitude: number; longitude: number };
   capacity: number;
   featuredModels: string[];
   imageUrl: string;

@@ -11,6 +11,7 @@ const NAV_LINKS = [
   { to: '/vehicles', label: 'Vehicles', end: false },
   { to: '/events', label: 'Events', end: false },
   { to: '/reservations', label: 'Orders', end: false },
+  { to: '/maintenance', label: 'Maintenance', end: false },
   { to: '/claims', label: 'Support', end: false },
   { to: '/profile', label: 'Garage', end: false },
 ];
