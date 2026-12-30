@@ -1,5 +1,5 @@
 {
-  "name": "drivehub-lab",
+  "name": "drivehub-compose",
   "services": {
     "catalogue-db": {
       "image": "postgres:16-alpine",
@@ -102,7 +102,7 @@
         "rabbitdata:/var/lib/rabbitmq"
       ],
       "ports": [
-        "127.0.0.1:25672:15672"
+        "127.0.0.1:35672:15672"
       ],
       "environment": {
         "RABBITMQ_DEFAULT_USER": "bootstrap",

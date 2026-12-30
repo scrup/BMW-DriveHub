@@ -15,11 +15,13 @@ Le script sélectionne uniquement rabbit dans compose.lab.json et ajoute une pub
 
 Docker Engine et Compose sont dans Ubuntu. Les commandes Windows équivalentes commencent par `wsl.exe -d Ubuntu -- docker`. Le lancement maintient WSL actif via docker wait jusqu'à l'arrêt du conteneur. Après redémarrage de Windows, utiliser start. Les autres conteneurs configurés pour démarrer automatiquement dans cette distribution peuvent également démarrer. Ne pas arrêter globalement WSL ou Docker pour couper ce broker.
 
-Le premier démarrage crée des secrets aléatoires sous ~/.config/drivehub-lab/rabbit.json dans Ubuntu, avec droits 0600. Garder ce fichier privé et sauvegardé séparément. Ne pas le copier dans le dépôt, l'afficher dans les logs ou le partager. Le volume drivehub-lab_rabbitdata contient les comptes et les files. La pile complète réutilise ce volume et doit recevoir les mêmes valeurs RABBIT_ADMIN_PASSWORD et RABBIT_MONITOR_PASSWORD. Ne pas lancer les deux variantes Compose en parallèle.
+Le premier démarrage crée des secrets aléatoires sous ~/.config/drivehub-lab/rabbit.json dans Ubuntu, avec droits 0600. Garder ce fichier privé et sauvegardé séparément. Ne pas le copier dans le dépôt, l'afficher dans les logs ou le partager. Le volume drivehub-lab_rabbitdata contient les comptes et les files. La pile complète drivehub-compose utilise un autre volume, un autre jeu de secrets et le port de gestion 35672. Les deux variantes peuvent fonctionner simultanément.
 
 Le test nécessite Python 3 et Pika dans Ubuntu. Installation locale effectuée sur cette machine avec `python3 -m pip install --no-deps --target "$HOME/.local/share/drivehub-lab/python" pika==1.3.2`. Le script vérifie le type d'exchange et les files du vhost drivehub sans y consommer de messages. Les tests de publication, réception, refus et relivraison ont lieu dans un vhost temporaire à nom unique, supprimé après le test. Ils ne vérifient pas le code métier des collègues.
 
-## Configuration manuelle pour la pile complète
+## Configuration du broker autonome et de la pile complète
+
+Pour le projet complet, utiliser [le lanceur dédié](../docker/README.md). Il exécute --apply-compose sur 35672. Les instructions --apply ci-dessous concernent uniquement le broker autonome.
 
 La topologie est préparée pour le vhost drivehub du laboratoire. Le script Python 3.10+ sans dépendance vérifie hors ligne les constantes, champs, identifiants et exemples des [contrats v1](../../shared/contracts/events/v1/README.md). Il ne remplace pas la validation complète JSON Schema.
 

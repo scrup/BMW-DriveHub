@@ -30,7 +30,7 @@ if not config.is_file() or stat.S_IMODE(config.stat().st_mode) != 0o600:
 keys = json.loads(config.read_text())
 full = json.loads((root / 'compose.lab.json').read_text())
 rabbit = full['services']['rabbit']
-rabbit['ports'].append('127.0.0.1:5672:5672')
+rabbit['ports'] = ['127.0.0.1:25672:15672','127.0.0.1:5672:5672']
 lab = dict(name='drivehub-lab',services={'rabbit':rabbit},networks={'app':{}},volumes={'rabbitdata':{}})
 
 def compose(*args):

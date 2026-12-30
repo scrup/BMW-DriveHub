@@ -43,7 +43,8 @@ for file in sorted(folder.glob("*.schema.json")):
 assert len(ids) == 10
 assert all(key in sum(PUBLISH.values(), []) for keys in SUBSCRIPTIONS.values() for key in keys)
 print("10 contracts checked. Producers and subscriptions resolved.")
-if __name__ == "__main__" and sys.argv[1:] != ["--apply"]:
+management_port = 35672 if sys.argv[1:] == ["--apply-compose"] else 25672
+if __name__ == "__main__" and sys.argv[1:] not in (["--apply"], ["--apply-compose"]):
     sys.exit(0 if len(sys.argv) == 1 else 2)
 
 users = {name: os.environ["RABBIT_" + name.upper().replace("-", "_") + "_PASSWORD"]
@@ -61,7 +62,7 @@ class NoRedirect(request.HTTPRedirectHandler):
 client = request.build_opener(request.ProxyHandler({}), NoRedirect())
 
 def put(path, body, method="PUT"):
-    req = request.Request("http://127.0.0.1:25672/api/" + path, json.dumps(body).encode(),
+    req = request.Request(f"http://127.0.0.1:{management_port}/api/" + path, json.dumps(body).encode(),
                           {"Authorization": "Basic " + auth, "Content-Type": "application/json"}, method=method)
     try:
         with client.open(req, timeout=5):
