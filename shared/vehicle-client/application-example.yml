@@ -28,6 +28,12 @@ resilience4j:
   circuitbreaker:
     configs:
       default:
+        ignoreExceptions:
+          - feign.FeignException$BadRequest
+          - feign.FeignException$NotFound
+          - feign.FeignException$Conflict
+          - feign.FeignException$Forbidden
+          - feign.FeignException$Unauthorized
         slidingWindowSize: 20
         minimumNumberOfCalls: 10
         failureRateThreshold: 50

@@ -38,3 +38,11 @@ python services/vehicle-service/check-stock-events.py
 ```
 
 Ce test ouvre temporairement PostgreSQL sur la boucle locale et crée un vhost dédié. Il vérifie la publication planifiée, le rollback, le rejeu, le seuil et la réception de deux messages persistants avant de fermer les ressources de test.
+
+## Réservations concurrentes
+
+```powershell
+python services/vehicle-service/check-stock-events.py --concurrency
+```
+
+Depuis la racine, avec Java 21, le cache Maven du service et PostgreSQL dans BMWCatalogue. Cette commande exécute StockServiceIT dans une base temporaire en boucle locale. La publication RabbitMQ est désactivée et le script ne lit pas le secret AMQP. Il ferme le cluster après le test. Les cinq répétitions démarrent chacune huit demandes concurrentes sur un exemplaire, vérifient l'unicité du gagnant et le reçu des huit rejeux simultanés. Après libération et nouvelle réservation, une confirmation et une annulation concurrentes doivent aboutir à un seul état terminal cohérent avec le stock.
