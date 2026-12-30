@@ -12,19 +12,20 @@ const login=site+':8443';
 const root=fileURLToPath(new URL('../../front/dist-private/',import.meta.url));
 const allowedAuth=/^\/(?:resources\/[a-zA-Z0-9_.\/-]+|realms\/car-platform\/(?:protocol\/openid-connect\/(?:auth|token|logout|registrations|login-status-iframe\.html|3p-cookies\/step[12]\.html)|login-actions\/[a-zA-Z0-9_-]+))$/;
 
-function proxy(req,res,auth) {
+function proxy(req,res,auth,account=false) {
   const port=auth?8081:18080;
   const headers={host:'localhost:'+port};
   // Never forward Tailscale identity, client forwarding headers or Gateway trust headers.
   for (const key of ['content-type','content-length','accept','accept-language','user-agent',
-      ...(auth?['cookie','origin','access-control-request-headers','access-control-request-method']:['authorization'])]) {
+      ...(auth?[account?'authorization':'cookie','origin','access-control-request-headers','access-control-request-method']:['authorization'])]) {
     if(req.headers[key]!==undefined) headers[key]=req.headers[key];
   }
   const fail=()=>res.headersSent?res.destroy():res.sendStatus(502);
   const up=http.request({hostname:'127.0.0.1',port,path:req.originalUrl,method:req.method,headers,timeout:30000},r=>{
     const h={...r.headers};
     for(const k of ['connection','keep-alive','transfer-encoding']) delete h[k];
-    if(!auth) delete h['set-cookie'];
+    if(!auth || account) delete h['set-cookie'];
+    if(account) h['cache-control']='no-store';
     if(auth){
       if(h.location) h.location=h.location.replace(/^http:\/\/localhost:8081(?=\/)/,login);
       if(h['set-cookie']) h['set-cookie']=h['set-cookie'].map(c=>/;\s*secure\b/i.test(c)?c:c+'; Secure');
@@ -62,6 +63,13 @@ for (const auth of [true,false]) {
        !path.startsWith('/') || /\/\/|\\|\.\.|%2e|%2f|%5c/i.test(path)) return res.sendStatus(400);
     if(req.headers.origin && ![site,login].includes(req.headers.origin)) return res.sendStatus(403);
     if(auth){
+      if(path==='/realms/car-platform/account'){
+        if(!['GET','POST','OPTIONS'].includes(req.method)) return res.sendStatus(405);
+        if(req.method!=='OPTIONS' && !/^Bearer \S+$/i.test(req.headers.authorization ?? ''))
+          return res.sendStatus(401);
+        if(req.method==='POST' && !req.is('application/json')) return res.sendStatus(415);
+        return proxy(req,res,true,true);
+      }
       if(!allowedAuth.test(path)) return res.sendStatus(404);
       if(path.endsWith('/auth') && req.query.client_id!=='car-platform-spa') return res.sendStatus(403);
       return proxy(req,res,true);

@@ -37,7 +37,7 @@ class DriveHubGatewayTest {
             if (exchange.getRequestURI().getPath().equals("/v3/api-docs")) {
                 body = """
                     {"openapi":"3.1.0","servers":[{"url":"http://private"}],
-                     "paths":{"/api/v1/vehicles":{"get":{},"post":{}},
+                     "paths":{"/api/maintenance":{"get":{}},"/api/v1/vehicles":{"get":{},"post":{}},
                               "/api/admin/users":{"get":{"servers":[{"url":"http://private"}]}}}}
                     """;
             }
@@ -46,6 +46,12 @@ class DriveHubGatewayTest {
                 body=body.replace("\"paths\":{","\"paths\":{\"/api/offers\":{\"get\":{}},\"/api/v1/reservations-orders\":{\"post\":{}},");
             } else if(path.equals("/api-docs/swagger-ui-init.js")){
                 body="var options={\"swaggerDoc\":{\"openapi\":\"3.0.0\",\"paths\":{\"/api/v1/reclamations\":{\"get\":{}}}}};";
+            } else if(path.startsWith("/api/maintenance")){
+                String expected=path.endsWith("/start")?"TECHNICIEN":path.endsWith("/my-requests")?"CUSTOMER":"ADMIN";
+                leaked=headers.containsKey("Authorization") || headers.containsKey("Cookie")
+                    || !"test-maintenance".equals(headers.getFirst("X-Internal-Auth-Secret"))
+                    || !"test".equals(headers.getFirst("X-Authenticated-Client-Id"))
+                    || !expected.equals(headers.getFirst("X-Authenticated-Role"));
             } else if(path.startsWith("/api/v1/reservations-orders") || path.startsWith("/api/v1/reclamations") || path.equals("/api/offers")){
                 String slug=path.contains("reservations")?"reservation":path.contains("reclamations")?"reclamation":"fidelity";
                 leaked=headers.containsKey("Authorization") || headers.containsKey("Cookie")
@@ -103,7 +109,7 @@ class DriveHubGatewayTest {
     @Test void swaggerDiscoversBothServicesWithoutPassingBearer() throws Exception {
         client.get().uri("/swagger-ui/index.html").exchange().expectStatus().isOk();
         client.get().uri("/v3/api-docs/swagger-config").exchange().expectStatus().isOk()
-            .expectBody().jsonPath("$.urls.length()").isEqualTo(5);
+            .expectBody().jsonPath("$.urls.length()").isEqualTo(6);
         for (String name : List.of("vehicle-catalogue","user-management")) {
             client.get().uri("/v3/api-docs/" + name)
                 .header("Authorization","Bearer " + token("ADMIN","car-platform-gateway"))
@@ -125,7 +131,7 @@ class DriveHubGatewayTest {
     }
 
     @Test void teamRoutes() throws Exception {
-        var paths=Map.of("fidelity","/api/offers","reservation","/api/v1/reservations-orders","reclamation","/api/v1/reclamations");
+        var paths=Map.of("maintenance","/api/maintenance","fidelity","/api/offers","reservation","/api/v1/reservations-orders","reclamation","/api/v1/reclamations");
         String admin=token("ADMIN","car-platform-gateway");
         for(var entry:paths.entrySet()){
             client.get().uri("/v3/api-docs/"+entry.getKey()).headers(h->h.setBearerAuth(admin))
@@ -139,6 +145,20 @@ class DriveHubGatewayTest {
             client.get().uri(path).header("Authorization","Bearer "+token("CUSTOMER","car-platform-gateway"))
                 .exchange().expectStatus().isForbidden();
         }
+    }
+
+    @Test void workshopRoles() throws Exception {
+        String root="/api/maintenance";
+        String customer=token("CUSTOMER","car-platform-gateway");
+        String tech=token("TECHNICIEN","car-platform-gateway");
+        client.get().uri(root+"/my-requests").headers(h->h.setBearerAuth(customer))
+            .exchange().expectStatus().isOk().expectHeader().valueEquals("X-DriveHub-Route","maintenance-eureka");
+        client.patch().uri(root+"/123/start").headers(h->h.setBearerAuth(tech))
+            .header("X-Authenticated-Role","ADMIN").exchange().expectStatus().isOk();
+        client.get().uri(root).headers(h->h.setBearerAuth(customer)).exchange().expectStatus().isForbidden();
+        client.patch().uri(root+"/123/assign").headers(h->h.setBearerAuth(tech)).exchange().expectStatus().isForbidden();
+        client.patch().uri(root+"/123/start").headers(h->h.setBearerAuth(customer)).exchange().expectStatus().isForbidden();
+        client.get().uri(root+"/123/unknown").headers(h->h.setBearerAuth(tech)).exchange().expectStatus().isNotFound();
     }
 
     @Test void publicCatalogueUsesDiscovery() {

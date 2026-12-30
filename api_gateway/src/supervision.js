@@ -121,7 +121,7 @@ export function requireAdmin(req, res, next) {
 export function installSupervision(app, config, requireIdentity, requireAdmin) {
   const targets = { fidelity: config.rustServiceUrl, reservation: config.reservationServiceUrl,
     maintenance: config.maintenanceServiceUrl, event: process.env.EVENT_SERVICE_URL ?? 'http://127.0.0.1:18084' };
-  const mode = docker ? 'Docker' : process.env.BMW_TAILSCALE === '1' ? 'Tailscale'
+  const mode = docker && !process.env.BMW_DESKTOP_MODE ? 'Docker' : process.env.BMW_TAILSCALE === '1' ? 'Tailscale'
     : Object.values(targets).some(url => url.startsWith('http://192.168.0.')) ? 'Wi-Fi' : 'Local';
   const enabled = new Set((process.env.BMW_ACTIVE_PEERS ?? '').split(','));
   async function collect() {
@@ -152,7 +152,7 @@ export function installSupervision(app, config, requireIdentity, requireAdmin) {
     add('RabbitMQ','Platform',rabbit());
     const snapshot = {};
     add('Eureka','Platform',probe(registry + '/eureka/apps',snapshot));
-    add('Keycloak','Platform',probe((docker ? 'http://keycloak:8080/realms/car-platform' : config.issuer) + '/.well-known/openid-configuration'));
+    add('Keycloak','Platform',probe((docker ? (process.env.BMW_DESKTOP_MODE ? 'http://host.docker.internal:8081/realms/car-platform' : 'http://keycloak:8080/realms/car-platform') : config.issuer) + '/.well-known/openid-configuration'));
     const services = await Promise.all(pending);
     if (process.env.BMW_FIDELITY_HEALTH_ONLY === '1') {
       const row = services.find(item => item.name === team.fidelity[0]);
@@ -165,7 +165,7 @@ export function installSupervision(app, config, requireIdentity, requireAdmin) {
     for (const row of services) {
       if (discovery[row.name]) row.eureka = registration(snapshot.apps,discovery[row.name]);
     }
-    return { mode, checkedAt: new Date().toISOString(), services };
+    return { mode: process.env.BMW_DESKTOP_MODE || mode, checkedAt: new Date().toISOString(), services };
   }
   let current;
   let expires = 0;

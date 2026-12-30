@@ -31,6 +31,7 @@ class GatewayDocs {
             Map.of("name","User Management", "url","/v3/api-docs/user-management"),
             Map.of("name","Fidelity & Campaigns", "url","/v3/api-docs/fidelity"),
             Map.of("name","Reservations & Orders", "url","/v3/api-docs/reservation"),
+            Map.of("name","Maintenance", "url","/v3/api-docs/maintenance"),
             Map.of("name","Reclamations", "url","/v3/api-docs/reclamation")));
     }
 

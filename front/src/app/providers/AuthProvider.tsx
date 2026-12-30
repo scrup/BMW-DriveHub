@@ -56,7 +56,7 @@ function userFromToken(token: CarPlatformToken): AuthUser | null {
     email: token.email ?? '',
     firstName: token.given_name ?? token.preferred_username ?? 'User',
     lastName: token.family_name ?? '',
-    role: roles.includes('ADMIN') ? UserRole.ADMIN : UserRole.CUSTOMER,
+    role: roles.includes('ADMIN') ? UserRole.ADMIN : roles.includes('TECHNICIEN') ? UserRole.TECHNICIEN : UserRole.CUSTOMER,
     customerId: token.sub,
     lastLoginAt: new Date().toISOString(),
   };

@@ -93,6 +93,8 @@ export function TechnicianMaintenancePage() {
   const active = dashboardGroups['In progress'];
   const completed = dashboardGroups.Completed;
   const urgent = dashboardGroups.Urgent;
+  const eligible = records.filter(record => record.status !== Status.CANCELLED).length;
+  const rate = eligible ? Math.round(completed.length * 100 / eligible) : null;
   const showGroup = (group: DashboardFilter) => {
     setFilter(group);
     setSelected('');
@@ -149,6 +151,27 @@ export function TechnicianMaintenancePage() {
                   {label === 'Blocked' && !dashboardGroups.Blocked.length && <p className="text-xs text-muted-foreground">No blocked state recorded</p>}
                 </button>)}
             </div>
+            <section className={panel} aria-label="Intervention statistics">
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="font-semibold">Completion rate</h3>
+                <strong className="text-2xl tabular-nums">{rate === null ? '—' : rate + '%'}</strong>
+              </div>
+              <p className="text-sm text-muted-foreground">{completed.length} of {eligible} interventions completed · Cancelled jobs excluded</p>
+              <div aria-hidden="true" className="mt-4 flex h-3 overflow-hidden rounded-full bg-muted">
+                {(['Completed', 'In progress', 'Waiting'] as const).map((key, i) => (
+                  <div key={key} className={['bg-emerald-500', 'bg-blue-500', 'bg-amber-400'][i]}
+                    style={{ width: (eligible ? dashboardGroups[key].length / eligible * 100 : 0) + '%' }} />
+                ))}
+              </div>
+              <div className="mt-3 flex flex-wrap gap-5 text-sm">
+                {(['Completed', 'In progress', 'Waiting'] as const).map((key, i) => (
+                  <button type="button" key={key} onClick={() => showGroup(key)} className="flex items-center gap-2 hover:underline">
+                    <span className={'size-2 rounded-full ' + ['bg-emerald-500', 'bg-blue-500', 'bg-amber-400'][i]} />
+                    {key} ({dashboardGroups[key].length})
+                  </button>
+                ))}
+              </div>
+            </section>
             <h3 className="text-lg font-semibold">Urgent interventions</h3>{list(urgent)}
             <h3 className="text-lg font-semibold">Current work</h3>{list(active)}
           </>}

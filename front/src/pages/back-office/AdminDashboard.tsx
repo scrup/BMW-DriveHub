@@ -15,7 +15,7 @@ import { Button } from '@/src/components/atoms/Button';
 import { StatCard } from '@/src/components/molecules/StatCard';
 import { AnalyticsCharts } from '@/src/components/organisms/AnalyticsCharts';
 import { useEvents } from '@/src/hooks/useEvents';
-import { useMaintenance } from '@/src/hooks/useMaintenance';
+import { useMaintenanceRequests } from '@/src/hooks/useMaintenance';
 import { useReclamations } from '@/src/hooks/useReclamations';
 import {
   useMonthlyOrderAnalytics,
@@ -23,7 +23,7 @@ import {
 } from '@/src/hooks/useReservations';
 import { useRegisteredUserCount } from '@/src/hooks/useUsers';
 import { useVehicles, useStockTotals } from '@/src/hooks/useVehicles';
-import { MaintenanceStatus } from '@/src/types/maintenance';
+import { MaintenanceRequestStatus } from '@/src/types/maintenance';
 import { ReclamationStatus } from '@/src/types/reclamation';
 import { PaymentStatus } from '@/src/types/reservation';
 import { formatCurrency, formatDate, formatEnumLabel } from '@/src/utils/formatters';
@@ -39,7 +39,7 @@ export function AdminDashboard() {
   const eventsData = eventsQuery.isError ? undefined : eventsQuery.data;
   const reclamationsQuery = useReclamations({ page: 1, pageSize: 100 });
   const reclamationsData = reclamationsQuery.isError ? undefined : reclamationsQuery.data;
-  const maintenanceQuery = useMaintenance({ pageSize: Number.MAX_SAFE_INTEGER });
+  const maintenanceQuery = useMaintenanceRequests();
   const maintenanceData = maintenanceQuery.isError ? undefined : maintenanceQuery.data;
   const revenueQuery = useMonthlyOrderAnalytics();
   const monthlyRevenue = revenueQuery.isError ? undefined : revenueQuery.data;
@@ -78,9 +78,9 @@ export function AdminDashboard() {
         ).toFixed(1)
       : '—';
 
-  const maintenanceList = maintenanceData?.items ?? [];
+  const maintenanceList = maintenanceData ?? [];
   const activeMaintenance = maintenanceList.filter(
-    (m) => m.status !== MaintenanceStatus.CANCELLED && m.status !== MaintenanceStatus.COMPLETED
+    (m) => m.status !== MaintenanceRequestStatus.CANCELLED && m.status !== MaintenanceRequestStatus.COMPLETED
   ).length;
 
   return (
@@ -158,8 +158,8 @@ export function AdminDashboard() {
         />
         <StatCard
           label="Maintenance Service"
-          value={maintenanceData ? activeMaintenance : '—'}
-          detail="Active / scheduled bays"
+          value={maintenanceData ? maintenanceList.length : '—'}
+          detail={maintenanceData ? activeMaintenance + " active requests" : "Maintenance requests"}
           icon={Wrench}
         />
       </div>
@@ -261,7 +261,7 @@ export function AdminDashboard() {
                 </div>
                 <Badge
                   variant={
-                    mnt.status === MaintenanceStatus.COMPLETED ? 'success' : 'primary'
+                    mnt.status === MaintenanceRequestStatus.COMPLETED ? 'success' : 'primary'
                   }
                 >
                   {formatEnumLabel(mnt.status)}

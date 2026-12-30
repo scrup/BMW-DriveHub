@@ -18,7 +18,9 @@ export function installMaintenance(app, target, requireIdentity, requireAdmin, {
   const json = express.json({ limit: '64kb', inflate: false });
 
   async function authorize(req, res, next) {
-    if (!req.identity.roles.some(role => ['CUSTOMER', 'ADMIN'].includes(role))) {
+    const technicianRead = req.method === 'GET' && req.path === '/my-requests'
+      && req.identity.roles.includes('TECHNICIEN');
+    if (!technicianRead && !req.identity.roles.some(role => ['CUSTOMER', 'ADMIN'].includes(role))) {
       return res.status(403).json({ message: 'Maintenance role required' });
     }
     if (proxy) {
@@ -45,6 +47,7 @@ export function installMaintenance(app, target, requireIdentity, requireAdmin, {
   async function forward(req, res) {
     const mine = req.path === base + '/my-requests';
     const admin = req.identity.roles.includes('ADMIN');
+    const technician = mine && !admin && req.identity.roles.includes('TECHNICIEN');
     const subject = req.identity.clientId;
     const create = req.method === 'POST';
     const needsBody = create || req.method === 'PUT' ||
@@ -69,7 +72,7 @@ export function installMaintenance(app, target, requireIdentity, requireAdmin, {
     const credentials = proxy ? {
       'x-internal-auth-secret': secret,
       'x-authenticated-client-id': subject,
-      'x-authenticated-role': admin ? 'ADMIN' : 'CUSTOMER',
+      'x-authenticated-role': admin ? 'ADMIN' : technician ? 'TECHNICIEN' : 'CUSTOMER',
     } : { authorization: req.get('authorization') };
     const unavailable = () => res.status(502).json({ message: 'Maintenance service unavailable or invalid response' });
     try {
@@ -92,7 +95,7 @@ export function installMaintenance(app, target, requireIdentity, requireAdmin, {
         return res.status(response.status).json({ message: 'Maintenance request failed (' + response.status + ')' });
       }
       const result = JSON.parse(raw);
-      if (mine && (!Array.isArray(result) || result.some(row => row?.clientId !== subject))) return unavailable();
+      if (mine && (!Array.isArray(result) || result.some(row => (technician ? row?.technicianId : row?.clientId) !== subject))) return unavailable();
       if (create && !admin && result?.clientId !== subject) return unavailable();
       return res.status(response.status).json(result);
     } catch {

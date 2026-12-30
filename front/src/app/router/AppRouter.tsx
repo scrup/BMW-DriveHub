@@ -67,7 +67,7 @@ export function AppRouter() {
           <Route
             path="/profile"
             element={
-              <ProtectedRoute allowedRoles={[UserRole.CUSTOMER, UserRole.ADMIN]}>
+              <ProtectedRoute allowedRoles={[UserRole.CUSTOMER, UserRole.ADMIN, UserRole.TECHNICIEN]}>
                 <ProfilePage />
               </ProtectedRoute>
             }

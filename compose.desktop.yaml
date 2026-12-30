@@ -1,0 +1,114 @@
+name: drivehub-desktop
+x-jvm: &jvm
+  SERVER_ADDRESS: 0.0.0.0
+  EUREKA_SERVER_URL: http://eureka:8761/eureka/
+  JAVA_TOOL_OPTIONS: -Xms64m -Xmx384m
+  EUREKA_INSTANCE_PREFER_IP_ADDRESS: "false"
+x-locked: &locked
+  tmpfs:
+    - /run/drivehub:mode=1777
+  entrypoint: ["/bin/sh","/boot.sh"]
+  command: ["java","-jar","app.jar"]
+services:
+  catalogue-db:
+    image: postgres:17-alpine
+    volumes: ["catalogue:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD","pg_isready","-U","postgres","-d","bmw_catalogue_db"]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+  rabbit:
+    image: rabbitmq:4-management
+    hostname: rabbit
+    volumes: ["broker:/var/lib/rabbitmq"]
+    ports: ["127.0.0.1:5672:5672","127.0.0.1:25672:15672"]
+    healthcheck:
+      test: ["CMD","rabbitmq-diagnostics","-q","ping"]
+      interval: 10s
+      timeout: 8s
+      retries: 15
+  eureka:
+    image: drivehub-compose-eureka
+    environment:
+      <<: *jvm
+      EUREKA_INSTANCE_HOSTNAME: eureka
+    ports: ["127.0.0.1:8761:8761"]
+  vehicle:
+    <<: *locked
+    hostname: vehicle
+    image: drivehub-compose-vehicle
+    volumes:
+      - ./infra/docker/boot.sh:/boot.sh:ro
+      - ./services/vehicle-service/target/vehicle-catalogue-service-0.0.1-SNAPSHOT.jar:/app/app.jar:ro
+    environment:
+      <<: *jvm
+      SPRING_PROFILES_ACTIVE: dev
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI: http://localhost:8081/realms/car-platform
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI: http://host.docker.internal:8081/realms/car-platform/protocol/openid-connect/certs
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_AUDIENCES: car-platform-gateway
+      DB_USER: bmw_catalogue_app
+      DB_URL: jdbc:postgresql://catalogue-db:5432/bmw_catalogue_db
+      EUREKA_INSTANCE_HOSTNAME: ${BMW_ADDRESS:?Use start-desktop.ps1}
+      EUREKA_INSTANCE_IP_ADDRESS: ${BMW_ADDRESS}
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
+      VEHICLE_RABBIT_HOST: rabbit
+      VEHICLE_STOCK_PUBLISH: "true"
+    ports: ["127.0.0.1:8083:8083"]
+    depends_on:
+      catalogue-db: {condition: service_healthy}
+      rabbit: {condition: service_healthy}
+      eureka: {condition: service_started}
+  users:
+    <<: *locked
+    hostname: users
+    image: drivehub-compose-users
+    volumes:
+      - ./infra/docker/boot.sh:/boot.sh:ro
+      - ./services/user-management-service/target/user-management-service-0.1.0.jar:/app/app.jar:ro
+    environment:
+      <<: *jvm
+      EUREKA_INSTANCE_HOSTNAME: users
+      KEYCLOAK_BASE_URL: http://host.docker.internal:8081
+      KEYCLOAK_JWKS_URI: http://host.docker.internal:8081/realms/car-platform/protocol/openid-connect/certs
+    ports: ["127.0.0.1:8082:8082"]
+  node:
+    <<: *locked
+    image: drivehub-compose-node
+    command: ["node","/app/desktop.mjs"]
+    volumes:
+      - ./infra/docker/boot.sh:/boot.sh:ro
+      - ./infra/docker/desktop.mjs:/app/desktop.mjs:ro
+      - ./api_gateway/src:/app/src:ro
+    ports: ["127.0.0.1:18080:18080"]
+    environment:
+      PORT: "18080"
+      BMW_DOCKER: "1"
+      BMW_TAILSCALE: "1"
+      BMW_ACTIVE_PEERS: ${BMW_ACTIVE_PEERS:-}
+      KEYCLOAK_JWKS_URL: http://host.docker.internal:8081/realms/car-platform/protocol/openid-connect/certs
+      VEHICLE_SERVICE_URL: http://vehicle:8083
+      USER_MANAGEMENT_SERVICE_URL: http://users:8082
+      MAINTENANCE_AUTH_MODE: proxy
+      FRONTEND_ORIGIN: http://localhost:3000
+  spring:
+    <<: *locked
+    hostname: spring
+    image: drivehub-compose-spring
+    volumes:
+      - ./infra/docker/boot.sh:/boot.sh:ro
+      - ./platform/api-gateway/target/drivehub-gateway-0.0.1-SNAPSHOT.jar:/app/app.jar:ro
+    environment:
+      <<: *jvm
+      SPRING_PROFILES_ACTIVE: docker
+      EUREKA_INSTANCE_HOSTNAME: spring
+      DRIVEHUB_CATALOGUE_HOST: ${BMW_ADDRESS}
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI: http://host.docker.internal:8081/realms/car-platform/protocol/openid-connect/certs
+    ports: ["127.0.0.1:18090:18090"]
+  front:
+    image: drivehub-compose-front
+    ports: ["127.0.0.1:3000:80"]
+    volumes: ["./front/dist-desktop:/usr/share/nginx/html:ro"]
+volumes:
+  catalogue: {external: true, name: drivehub-desktop-db}
+  broker: {external: true, name: drivehub-desktop-rabbit}

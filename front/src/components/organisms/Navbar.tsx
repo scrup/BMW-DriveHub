@@ -5,7 +5,6 @@ import { useAuth } from '@/src/app/providers/AuthProvider';
 import { BmwLogo } from '@/src/components/atoms/BmwLogo';
 import { Button } from '@/src/components/atoms/Button';
 import { NotificationBell } from '@/src/components/organisms/NotificationBell';
-import { NotificationBell as EventNotificationBell } from '@/src/features/events/NotificationBell';
 import { cn } from '@/src/utils/cn';
 
 const NAV_LINKS = [
@@ -20,6 +19,8 @@ const NAV_LINKS = [
 export function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const { user, isAuthenticated, isAdmin } = useAuth();
+  const technician = user?.role === 'TECHNICIEN';
+  const links = technician ? NAV_LINKS.filter(link => !['/events', '/reservations', '/claims'].includes(link.to)) : NAV_LINKS;
   const navigate = useNavigate();
 
   const handlePrimaryAction = () => {
@@ -31,14 +32,14 @@ export function Navbar() {
       navigate('/admin');
       return;
     }
-    navigate('/reservations');
+    navigate(technician ? '/maintenance' : '/reservations');
   };
 
   const primaryLabel = !isAuthenticated
     ? 'Sign In'
     : isAdmin
       ? 'Admin Console'
-      : 'Book Test Drive';
+      : technician ? 'My Workshop' : 'Book Test Drive';
 
   return (
     <header className="sticky top-0 z-40 border-b border-white/10 bg-[#0B0D12]/95 text-white backdrop-blur-md">
@@ -52,7 +53,7 @@ export function Navbar() {
         </Link>
 
         <nav className="hidden md:flex items-center gap-7" aria-label="Primary navigation">
-          {NAV_LINKS.map((item) => (
+          {links.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
@@ -72,8 +73,7 @@ export function Navbar() {
         </nav>
 
         <div className="flex items-center gap-3 shrink-0">
-          <EventNotificationBell />
-          {isAuthenticated && !isAdmin && user ? (
+          {isAuthenticated && !isAdmin && !technician && user ? (
             <NotificationBell userId={user.id} />
           ) : null}
 
@@ -111,7 +111,7 @@ export function Navbar() {
             >
               Showroom
             </NavLink>
-            {NAV_LINKS.map((item) => (
+            {links.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}

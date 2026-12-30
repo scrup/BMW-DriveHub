@@ -1,11 +1,11 @@
 import { formatCurrency } from '@/src/utils/formatters';
-import { MaintenanceStatus, type MaintenanceRecord } from '@/src/types/maintenance';
+import { MaintenanceRequestStatus, type MaintenanceRequestRecord } from '@/src/types/maintenance';
 
 interface AnalyticsChartsProps {
   revenueUnavailable?: boolean;
   maintenanceUnavailable?: boolean;
   monthlyRevenue: { month: string; revenue: number; units: number }[];
-  maintenanceRecords: MaintenanceRecord[];
+  maintenanceRecords: MaintenanceRequestRecord[];
 }
 
 export function AnalyticsCharts({
@@ -17,21 +17,21 @@ export function AnalyticsCharts({
   const maxRevenue = Math.max(...monthlyRevenue.map((d) => d.revenue), 1);
 
   const statusCounts = [
-    { label: 'Pending', count: maintenanceRecords.filter(m => m.status === MaintenanceStatus.PENDING).length, color: 'bg-sky-500' },
-    { label: 'Cancelled', count: maintenanceRecords.filter(m => m.status === MaintenanceStatus.CANCELLED).length, color: 'bg-slate-500' },
+    { label: 'Pending', count: maintenanceRecords.filter(m => m.status === MaintenanceRequestStatus.PENDING).length, color: 'bg-sky-500' },
+    { label: 'Cancelled', count: maintenanceRecords.filter(m => m.status === MaintenanceRequestStatus.CANCELLED).length, color: 'bg-slate-500' },
     {
       label: 'Scheduled',
-      count: maintenanceRecords.filter((m) => m.status === MaintenanceStatus.SCHEDULED).length,
+      count: maintenanceRecords.filter((m) => m.status === MaintenanceRequestStatus.SCHEDULED).length,
       color: 'bg-[#1C69D4]',
     },
     {
       label: 'In Progress',
-      count: maintenanceRecords.filter((m) => m.status === MaintenanceStatus.IN_PROGRESS).length,
+      count: maintenanceRecords.filter((m) => m.status === MaintenanceRequestStatus.IN_PROGRESS).length,
       color: 'bg-amber-500',
     },
     {
       label: 'Completed',
-      count: maintenanceRecords.filter((m) => m.status === MaintenanceStatus.COMPLETED).length,
+      count: maintenanceRecords.filter((m) => m.status === MaintenanceRequestStatus.COMPLETED).length,
       color: 'bg-emerald-600',
     },
   ];

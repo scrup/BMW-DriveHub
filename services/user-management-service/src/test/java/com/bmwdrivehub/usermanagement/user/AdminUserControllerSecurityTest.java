@@ -69,4 +69,21 @@ class AdminUserControllerSecurityTest {
 
         verify(keycloakUserService).listUsers(null, 0, 50);
     }
+
+    @Test
+    void onlyAdminsCanCreateTechnicians() throws Exception {
+        for (String role : List.of("CUSTOMER", "TECHNICIEN", "ADMIN")) {
+            mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                            .post("/api/admin/users")
+                            .contentType("application/json")
+                            .content("""
+                                    {"username":"mechanic","role":"TECHNICIEN","enabled":true}
+                                    """)
+                            .with(jwt().jwt(token -> token.claim("realm_access", Map.of("roles", List.of(role))))
+                                    .authorities(realmAuthoritiesConverter)))
+                    .andExpect(status().is(role.equals("ADMIN") ? 201 : 403));
+        }
+        verify(keycloakUserService).createUser(new KeycloakUserInput(
+                "mechanic", null, null, null, true, "TECHNICIEN", null));
+    }
 }

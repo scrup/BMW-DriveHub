@@ -30,7 +30,7 @@ export async function setup(t, handle, options = {}) {
       MAINTENANCE_AUTH_MODE: options.mode ?? 'jwt',
       MAINTENANCE_PROXY_SECRET: options.secret ?? '',
       BMW_TAILSCALE: options.reclamation ? '1' : '0',
-      RECLAMATION_HEALTH_URL: options.reclamation ? target : '',
+      RECLAMATION_SERVICE_URL: target, RECLAMATION_HEALTH_URL: options.reclamation ? target : '',
       RECLAMATION_PROXY_SECRET: options.reclamationSecret ?? '',
       EVENT_SERVICE_URL: options.eventTarget ?? target,
       EVENT_PROXY_SECRET: options.eventSecret ?? '',

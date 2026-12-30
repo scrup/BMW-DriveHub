@@ -12,7 +12,7 @@ public record KeycloakUserInput(
         @Size(max = 100) String lastName,
         @Email @Size(max = 255) String email,
         boolean enabled,
-        @Schema(allowableValues = {"ADMIN", "CUSTOMER"}) @NotBlank @Pattern(regexp = "ADMIN|CUSTOMER") String role,
+        @Schema(allowableValues = {"ADMIN", "CUSTOMER", "TECHNICIEN"}) @NotBlank @Pattern(regexp = "ADMIN|CUSTOMER|TECHNICIEN") String role,
         @Schema(format = "password", accessMode = Schema.AccessMode.WRITE_ONLY)
         @Size(max = 128) String password) {
 }

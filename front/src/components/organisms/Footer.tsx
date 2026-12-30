@@ -1,7 +1,9 @@
+import { useAuth } from '@/src/app/providers/AuthProvider';
 import { Link } from 'react-router-dom';
 import { BmwLogo } from '@/src/components/atoms/BmwLogo';
 
 export function Footer() {
+  const technician = useAuth().user?.role === 'TECHNICIEN';
   return (
     <footer className="border-t border-white/10 bg-[#07090E] text-white">
       <div className="h-0.5 w-full bg-gradient-to-r from-[#1C69D4] via-[#002D72] to-[#DC2626]" />
@@ -26,26 +28,26 @@ export function Footer() {
                   BMW Catalog & Compare
                 </Link>
               </li>
-              <li>
+              {!technician && (<li>
                 <Link to="/events" className="hover:text-white transition-colors">
                   Events & Exhibitions
                 </Link>
-              </li>
-              <li>
+              </li>)}
+              {!technician && (<li>
                 <Link to="/reservations" className="hover:text-white transition-colors">
                   Reservations & Orders
                 </Link>
-              </li>
+              </li>)}
               <li>
                 <Link to="/maintenance" className="hover:text-white transition-colors">
                   Maintenance
                 </Link>
               </li>
-              <li>
+              {!technician && (<li>
                 <Link to="/claims" className="hover:text-white transition-colors">
                   Claims & Satisfaction
                 </Link>
-              </li>
+              </li>)}
             </ul>
           </div>
 

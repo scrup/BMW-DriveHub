@@ -14,6 +14,7 @@ $start.WorkingDirectory=$PSScriptRoot
 $start.UseShellExecute=$false
 $start.CreateNoWindow=$true
 $names='fidelity','reservation','reclamation'
+if($peers.maintenance){$names+='maintenance'}
 $seen=@()
 try {
     foreach($name in $names){

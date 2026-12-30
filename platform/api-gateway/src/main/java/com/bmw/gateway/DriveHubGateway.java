@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @org.springframework.cloud.loadbalancer.annotation.LoadBalancerClients({
+    @org.springframework.cloud.loadbalancer.annotation.LoadBalancerClient(name="maintenance-service",configuration=TeamRoutes.ApplicationDiscovery.class),
     @org.springframework.cloud.loadbalancer.annotation.LoadBalancerClient(name="fidelity-campaign-service",configuration=TeamRoutes.ApplicationDiscovery.class),
     @org.springframework.cloud.loadbalancer.annotation.LoadBalancerClient(name="reclamation-service",configuration=TeamRoutes.ApplicationDiscovery.class)
 })
@@ -49,6 +50,7 @@ public class DriveHubGateway {
     @Bean
     RouteLocator routes(RouteLocatorBuilder builder, org.springframework.core.env.Environment env) {
         boolean docker = env.matchesProfiles("docker");
+        String catalogueHost = docker ? env.getProperty("drivehub.catalogue.host","") : "";
         var directory = pinned(docker ? "users" : "127.0.0.1",env.getProperty("drivehub.directory-port",Integer.class,8082));
         var routes = builder.routes();
         // Discovery smoke tests only. Never expose arbitrary registered paths or credentials.
@@ -97,7 +99,8 @@ public class DriveHubGateway {
             .route("catalogue", r -> r.path("/api/v1/vehicles/**", "/api/v1/models/**",
                     "/api/v1/categories/**", "/api/v1/dealerships/**", "/api/v1/stocks/**",
                     "/api/v1/instances/**", "/api/v1/transfers/**", "/api/v1/characteristics/**")
-                .filters(f -> f.removeRequestHeader("Authorization")
+                .filters(f -> (catalogueHost.isBlank() ? f.removeRequestHeader("Authorization")
+                    : f.filter(pinned(catalogueHost,8083), AFTER_DISCOVERY))
                     .dedupeResponseHeader("Access-Control-Allow-Origin Access-Control-Allow-Credentials", "RETAIN_FIRST")
                     .setResponseHeader("X-DriveHub-Route", "catalogue-eureka"))
                 .uri("lb://vehicle-catalogue-service"))

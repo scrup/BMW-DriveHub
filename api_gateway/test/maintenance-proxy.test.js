@@ -119,3 +119,17 @@ test('Wi-Fi proxy requires explicit opt-in and rechecks route before each send',
   assert.ok(!headers.authorization && !headers.cookie);
   assert.equal(redirect, 'error');
 });
+
+test('technician statistics only include assigned interventions', async t => {
+  let assigned = 'user1';
+  const { url, token } = await setup(t, (req, res) => {
+    assert.equal(req.headers['x-authenticated-role'], 'TECHNICIEN');
+    res.end(JSON.stringify([{ technicianId: assigned, clientId: 'other' }]));
+  }, { mode: 'proxy', secret: randomUUID() });
+  const headers = { authorization: 'Bearer ' + await token('TECHNICIEN') };
+  const path = url + '/api/maintenance';
+  assert.equal((await fetch(path + '/my-requests', { headers })).status, 200);
+  assigned = 'other';
+  assert.equal((await fetch(path + '/my-requests', { headers })).status, 502);
+  assert.equal((await fetch(path, { headers })).status, 403);
+});

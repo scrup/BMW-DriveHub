@@ -232,7 +232,7 @@ const userManagementProxy = createServiceProxy(
 );
 
 const vehicleProxy = createServiceProxy(config.vehicleServiceUrl, 'Vehicle catalogue is unavailable', proxyReq => {
-  proxyReq.removeHeader('authorization');
+  if (!(process.env.BMW_DESKTOP_MODE && config.vehicleServiceUrl === 'http://vehicle:8083')) proxyReq.removeHeader('authorization');
   proxyReq.removeHeader('cookie');
   if (process.env.BMW_DOCKER === '1') proxyReq.removeHeader('origin');
 });
@@ -241,11 +241,7 @@ const publicVehicleProxy = createServiceProxy(
   'Vehicle catalogue is unavailable',
   proxyReq => proxyReq.removeHeader('authorization')
 );
-const maintenanceProxy = createServiceProxy(
-  config.maintenanceServiceUrl,
-  'Maintenance service is unavailable',
-  (proxyReq, req) => addTrustedHeaders(proxyReq, req, config.maintenanceSecret)
-);
+
 app.get(['/api/v1/vehicles', '/api/v1/vehicles/search', '/api/v1/vehicles/compare',
   '/api/v1/vehicles/:id', '/api/v1/categories', '/api/v1/dealerships',
   '/api/v1/models/:modelId/stocks'], publicVehicleProxy);
@@ -340,7 +336,7 @@ app.use('/api/admin/offers', requireIdentity, requireAdmin, rustServiceProxy);
 app.get('/api/loyalty/tiers', requireIdentity, rustServiceProxy);
 app.put('/api/admin/loyalty/tiers', requireIdentity, requireAdmin, rustServiceProxy);
 app.use('/api/admin/users', requireIdentity, requireAdmin, userManagementProxy);
-app.use('/api/maintenance', requireIdentity, maintenanceProxy);
+
 app.post('/api/users/:clientId/onboarding', requireIdentity, rustServiceProxy);
 app.get('/api/users/:clientId/loyalty-account', requireIdentity, rustServiceProxy);
 app.delete('/api/users/:clientId/loyalty-account', requireIdentity, requireAdmin, rustServiceProxy);

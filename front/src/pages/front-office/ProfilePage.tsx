@@ -13,7 +13,7 @@ import { Button } from '@/src/components/atoms/Button';
 import { VehicleImage } from '@/src/components/atoms/VehicleImage';
 import { ErrorState, TableSkeleton } from '@/src/components/molecules/DataState';
 import { MaintenanceFormDialog } from '@/src/features/maintenance/MaintenanceFormDialog';
-import { useCreateMaintenance, useMaintenance } from '@/src/hooks/useMaintenance';
+import { useCreateMaintenance, useMaintenanceRequests } from '@/src/hooks/useMaintenance';
 import {
   useRemoveFromVirtualGarage,
   useUserProfile,
@@ -65,12 +65,15 @@ export function ProfilePage() {
     }
   }, [keycloakProfile.data]);
   const [maintenancePage, setMaintenancePage] = useState(1);
-  const { data: maintenanceData, isLoading: loadingMaintenance, error: maintenanceError,
-    refetch: reloadMaintenance } = useMaintenance({
-    mine: true,
-    page: maintenancePage,
-    pageSize: 10,
-  });
+  const { data: requests, isLoading: loadingMaintenance, error: maintenanceError,
+    refetch: reloadMaintenance } = useMaintenanceRequests(user?.id, Boolean(user?.id));
+  const pageSize = 10;
+  const totalPages = Math.max(1, Math.ceil((requests?.length ?? 0) / pageSize));
+  const page = Math.min(maintenancePage, totalPages);
+  const maintenanceData = requests && {
+    items: requests.slice((page - 1) * pageSize, page * pageSize),
+    total: requests.length, totalPages, page,
+  };
   const vehicles = useVehicleChoices();
 
   const removeFromGarage = useRemoveFromVirtualGarage();
@@ -367,8 +370,12 @@ export function ProfilePage() {
 
             <div className="space-y-3">
               {loadingMaintenance && <TableSkeleton rows={2} />}
-              {maintenanceError && <ErrorState message={extractApiErrorMessage(maintenanceError)}
-                onRetry={() => void reloadMaintenance()} />}
+              {maintenanceError && !maintenanceData && (
+                <button type="button" className="text-sm text-primary hover:underline"
+                  onClick={() => void reloadMaintenance()}>
+                  Retry loading history
+                </button>
+              )}
               {maintenanceData?.total === 0 && <p className="text-sm text-muted-foreground">No maintenance requests yet.</p>}
               {(maintenanceData?.items ?? []).map((item) => (
                 <div

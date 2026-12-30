@@ -57,8 +57,8 @@ export async function listen(host, port, handle) {
   await once(listener,'listening');
   return listener;
 }
-export async function outgoing(peer, port, self) {
-  return listen('127.0.0.1',0, async client => {
+export async function outgoing(peer, port, self, bindPort = 0) {
+  return listen('127.0.0.1',bindPort, async client => {
     if (!peer) return client.destroy();
     const state = await status();
     if (localIP(state) !== self || !authorized(state,peer.ip,self) || client.destroyed) return client.destroy();
