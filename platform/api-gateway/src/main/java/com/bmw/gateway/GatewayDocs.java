@@ -28,7 +28,10 @@ class GatewayDocs {
     Map<String, Object> config() {
         return Map.of("urls", List.of(
             Map.of("name","Vehicle Catalogue", "url","/v3/api-docs/vehicle-catalogue"),
-            Map.of("name","User Management", "url","/v3/api-docs/user-management")));
+            Map.of("name","User Management", "url","/v3/api-docs/user-management"),
+            Map.of("name","Fidelity & Campaigns", "url","/v3/api-docs/fidelity"),
+            Map.of("name","Reservations & Orders", "url","/v3/api-docs/reservation"),
+            Map.of("name","Reclamations", "url","/v3/api-docs/reclamation")));
     }
 
     static Mono<ObjectNode> rewrite(ServerWebExchange exchange, ObjectNode doc) {
@@ -57,7 +60,7 @@ class GatewayDocs {
                 if (!isPublic) {
                     security.addObject().putArray("bearerAuth");
                     response(responses,"401","Jeton absent, expiré ou invalide");
-                    response(responses,"403","Rôle ADMIN requis");
+                    response(responses,"403","Accès refusé pour ce rôle ou cette ressource");
                 }
                 response(responses,"503","Service indisponible ou absent du registre");
                 if (entry.getKey().startsWith("/api/admin/users")) {

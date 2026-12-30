@@ -2,6 +2,7 @@ param(
   [ValidateSet('Check','Gateway','Share')][string]$Action='Check',
   [ValidateSet(18080,18081)][int]$Port=18081,
   [switch]$FidelityHealthOnly,
+  [switch]$ReservationHealthOnly,
   [switch]$ReclamationProxy,
   [switch]$EventProxy
 )
@@ -33,12 +34,18 @@ try {
       $keys.event='EVENT_PROXY_SECRET'
     }
     $info.EnvironmentVariables.Remove('BMW_FIDELITY_HEALTH_ONLY')
+    $info.EnvironmentVariables.Remove('BMW_RESERVATION_HEALTH_ONLY')
     $used=@()
     foreach ($name in $keys.Keys) {
       $key=$keys[$name]
       if ($name -eq 'fidelity' -and $FidelityHealthOnly) {
         $info.EnvironmentVariables.Remove($key)
         $info.EnvironmentVariables['BMW_FIDELITY_HEALTH_ONLY']='1'
+        continue
+      }
+      if ($name -eq 'reservation' -and $ReservationHealthOnly) {
+        $info.EnvironmentVariables['BMW_RESERVATION_HEALTH_ONLY']='1'
+        $info.EnvironmentVariables.Remove($key)
         continue
       }
       if (!$peers.$name) {

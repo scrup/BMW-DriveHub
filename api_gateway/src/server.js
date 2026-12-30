@@ -21,7 +21,8 @@ const config = {
   maintenanceServiceUrl: process.env.MAINTENANCE_SERVICE_URL ?? 'http://127.0.0.1:8084',
   maintenanceAuthMode: process.env.MAINTENANCE_AUTH_MODE ?? 'jwt',
   maintenanceSecret: process.env.MAINTENANCE_PROXY_SECRET,
-  reservationSecret: process.env.RESERVATION_PROXY_SECRET,
+  reservationSecret: process.env.BMW_TAILSCALE === '1' && process.env.BMW_RESERVATION_HEALTH_ONLY === '1'
+    ? undefined : process.env.RESERVATION_PROXY_SECRET,
   proxySecret: process.env.AUTH_PROXY_SECRET,
 };
 
@@ -162,8 +163,10 @@ const orders = '/api/v1/reservations-orders';
 const reservationProxy = createServiceProxy(
   config.reservationServiceUrl, 'Reservation service is unavailable',
   (proxyReq, req) => {
-    proxyReq.removeHeader('authorization');
-    proxyReq.removeHeader('cookie');
+    for (const name of proxyReq.getHeaderNames()) {
+      if (name.startsWith('x-authenticated-') || name.startsWith('x-internal-') ||
+          name === 'x-reservation-proxy-secret') proxyReq.removeHeader(name);
+    }
     addTrustedHeaders(proxyReq, req, config.reservationSecret);
   },
 );

@@ -26,6 +26,14 @@ if ($Rebuild -or !(Test-Path $jar)) {
         $env:Path=$oldPath
     }
 }
+$peerFile=Join-Path $gateway 'tailscale\peers.local.json'
+if ((Test-Path $peerFile) -and (Get-BmwGatewayMode) -eq 'Tailscale') {
+    $peers=Get-Content $peerFile -Raw | ConvertFrom-Json
+    if ($peers.fidelity -and $peers.reservation -and $peers.reclamation) {
+        & "$module\team.ps1"
+        return
+    }
+}
 $log=Join-Path $env:LOCALAPPDATA 'BMWDriveHub\logs'
 New-Item -ItemType Directory -Force -Path $log | Out-Null
 $process=Start-Process -FilePath "$jdk\bin\java.exe" -WorkingDirectory $module -WindowStyle Hidden -PassThru -ArgumentList '-jar target\drivehub-gateway-0.0.1-SNAPSHOT.jar --server.address=127.0.0.1 --server.port=18090' -RedirectStandardOutput "$log\SpringGateway.log" -RedirectStandardError "$log\SpringGateway.err"

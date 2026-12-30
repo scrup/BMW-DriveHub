@@ -14,24 +14,28 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+@org.springframework.cloud.loadbalancer.annotation.LoadBalancerClients({
+    @org.springframework.cloud.loadbalancer.annotation.LoadBalancerClient(name="fidelity-campaign-service",configuration=TeamRoutes.ApplicationDiscovery.class),
+    @org.springframework.cloud.loadbalancer.annotation.LoadBalancerClient(name="reclamation-service",configuration=TeamRoutes.ApplicationDiscovery.class)
+})
 @SpringBootApplication
 @RestController
 public class DriveHubGateway {
     private static final String DIRECTORY = "lb://user-management-service";
 
     // The shared registry must never redirect the administrator's JWT to another machine.
-    private static GatewayFilter pinned(String host, int port) {
+    static GatewayFilter pinned(String host, int port) {
         return (exchange, chain) -> {
             URI resolved = exchange.getAttribute(ServerWebExchangeUtils.GATEWAY_REQUEST_URL_ATTR);
             if (resolved == null || !"http".equals(resolved.getScheme())
                     || !host.equals(resolved.getHost()) || port != resolved.getPort()) {
                 exchange.getResponse().setStatusCode(HttpStatus.SERVICE_UNAVAILABLE);
-                return exchange.getResponse().setComplete();
+                return reactor.core.publisher.Mono.empty();
             }
             return chain.filter(exchange);
         };
     }
-    private static final int AFTER_DISCOVERY = ReactiveLoadBalancerClientFilter.LOAD_BALANCER_CLIENT_FILTER_ORDER + 1;
+    static final int AFTER_DISCOVERY = ReactiveLoadBalancerClientFilter.LOAD_BALANCER_CLIENT_FILTER_ORDER + 1;
 
     public static void main(String[] args) {
         SpringApplication.run(DriveHubGateway.class, args);
@@ -75,6 +79,7 @@ public class DriveHubGateway {
                     }).removeResponseHeader("Set-Cookie").removeResponseHeader("Location"))
                 .uri("lb://" + id));
         });
+        TeamRoutes.register(routes,env);
         return routes
             .route("catalogue-openapi", r -> r.path("/v3/api-docs/vehicle-catalogue").and().method("GET")
                 .filters(f -> f.setPath("/v3/api-docs").removeRequestHeader("Authorization")
@@ -108,7 +113,7 @@ public class DriveHubGateway {
                 .uri(DIRECTORY))
             // Keep remote proxy credentials, ownership checks and network policy in Node during migration.
             .route("team", r -> r.path("/api/admin/supervision", "/api/v1/events/**",
-                    "/api/v1/reservations-orders/**", "/api/maintenance/**", "/api/campaigns/**",
+                    "/api/v1/reclamations/**", "/api/v1/reservations-orders/**", "/api/maintenance/**", "/api/campaigns/**",
                     "/api/offers", "/api/admin/offers/**", "/api/loyalty/tiers",
                     "/api/admin/loyalty/tiers", "/api/users/**")
                 .filters(f -> f.setResponseHeader("X-DriveHub-Route", "team-proxy")
@@ -118,8 +123,13 @@ public class DriveHubGateway {
     }
 
     @Bean
-    org.springframework.cloud.gateway.filter.GlobalFilter stripCallerIdentity() {
-        return (exchange, chain) -> chain.filter(exchange.mutate().request(request -> request.headers(h -> {
+    StripIdentity stripCallerIdentity() { return new StripIdentity(); }
+
+    static final class StripIdentity implements org.springframework.cloud.gateway.filter.GlobalFilter, org.springframework.core.Ordered {
+        public int getOrder() { return -10; }
+        public reactor.core.publisher.Mono<Void> filter(org.springframework.web.server.ServerWebExchange exchange,
+                org.springframework.cloud.gateway.filter.GatewayFilterChain chain) {
+            return chain.filter(exchange.mutate().request(request -> request.headers(h -> {
             // CORS has already been checked by the Spring Security chain.
             h.remove("Origin");
             h.remove("X-Stock-Key");
@@ -128,5 +138,6 @@ public class DriveHubGateway {
             h.remove("X-Authenticated-Client-Id");
             h.remove("X-Authenticated-Role");
         })).build());
+        }
     }
 }

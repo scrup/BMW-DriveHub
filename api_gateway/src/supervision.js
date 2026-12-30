@@ -158,6 +158,10 @@ export function installSupervision(app, config, requireIdentity, requireAdmin) {
       const row = services.find(item => item.name === team.fidelity[0]);
       if (row) row.detail += ' · Health only';
     }
+    if (mode === 'Tailscale' && enabled.has('reservation') && !config.reservationSecret) {
+      const row = services.find(item => item.name === team.reservation[0]);
+      if (row) row.detail += ' · Health only';
+    }
     for (const row of services) {
       if (discovery[row.name]) row.eureka = registration(snapshot.apps,discovery[row.name]);
     }

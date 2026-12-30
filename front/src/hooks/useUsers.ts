@@ -1,3 +1,4 @@
+import { isPreviewModeEnabled } from '@/src/services/api/gatewayConfig';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { userService } from '@/src/services/userService';
 import type { UserRole } from '@/src/types/auth';
@@ -20,6 +21,26 @@ export function useUsers(params: UserFilterParams = {}) {
   return useQuery({
     queryKey: USER_QUERY_KEYS.list(params),
     queryFn: () => userService.list(params),
+  });
+}
+
+export function useRegisteredUserCount() {
+  return useQuery({
+    queryKey: [...USER_QUERY_KEYS.all, 'registered-count'],
+    queryFn: async () => {
+      if (isPreviewModeEnabled()) {
+        return (await userService.list({ page: 1, pageSize: 1 })).total;
+      }
+      // The admin directory returns an array with a maximum of 100 accounts per page.
+      const max = 100;
+      let first = 0;
+      while (true) {
+        const page = await userService.listKeycloakUsers({ first, max });
+        if (!Array.isArray(page)) throw new Error('Invalid user directory response');
+        first += page.length;
+        if (page.length < max) return first;
+      }
+    },
   });
 }
 

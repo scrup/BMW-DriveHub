@@ -55,7 +55,8 @@ class SecurityConfig {
                     "/webjars/swagger-ui/*/swagger-ui.css", "/webjars/swagger-ui/*/swagger-ui-bundle.js",
                     "/webjars/swagger-ui/*/swagger-ui-standalone-preset.js",
                     "/v3/api-docs/swagger-config", "/v3/api-docs/vehicle-catalogue",
-                    "/v3/api-docs/user-management").permitAll()
+                    "/v3/api-docs/user-management", "/v3/api-docs/fidelity",
+                    "/v3/api-docs/reservation", "/v3/api-docs/reclamation").permitAll()
                 .pathMatchers(GET, "/health", "/health/user-management", "/api/v1/vehicles", "/api/v1/vehicles/*",
                     "/api/v1/categories", "/api/v1/dealerships", "/api/v1/models/*/stocks",
                     "/api/v1/events", "/api/v1/events/*").permitAll()
