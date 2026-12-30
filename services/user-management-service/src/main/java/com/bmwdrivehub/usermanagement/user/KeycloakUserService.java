@@ -255,6 +255,9 @@ public class KeycloakUserService {
     }
 
     private String requestAdminToken() {
+        if (!properties.configured()) {
+            throw new DirectoryNotConfiguredException();
+        }
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
         form.add("grant_type", "client_credentials");
         form.add("client_id", properties.clientId());

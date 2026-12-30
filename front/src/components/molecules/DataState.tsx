@@ -1,3 +1,5 @@
+import { MicroserviceApiError } from '@/src/utils/apiError';
+import { serviceIssue } from '@/src/utils/serviceIssue';
 import type { ReactNode } from 'react';
 import { AlertCircle, Inbox, RefreshCw } from 'lucide-react';
 import { Button } from '@/src/components/atoms/Button';
@@ -38,20 +40,24 @@ export function CardGridSkeleton({ cards = 6 }: { cards?: number }) {
 export function ErrorState({
   title = 'Unable to load records',
   message,
+  error,
   onRetry,
 }: {
   title?: string;
   message: string;
+  error?: unknown;
   onRetry?: () => void;
 }) {
+  const issue = serviceIssue(error);
+  const tone = issue?.transient ? 'border-amber-500/30 bg-amber-500/5 text-amber-400' : 'border-red-500/30 bg-red-500/10 text-red-400';
   return (
-    <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-red-500/30 bg-red-500/10 px-6 py-12 text-center">
-      <AlertCircle className="h-7 w-7 text-red-400" aria-hidden="true" />
+    <div role="alert" className={'flex flex-col items-center justify-center gap-3 rounded-lg border px-6 py-12 text-center ' + tone}>
+      <AlertCircle className="h-7 w-7" aria-hidden="true" />
       <div className="space-y-1">
-        <h3 className="text-sm font-semibold text-foreground">{title}</h3>
-        <p className="max-w-md text-xs text-muted-foreground">{message}</p>
+        <h3 className="text-sm font-semibold text-foreground">{issue?.title ?? title}</h3>
+        <p className="max-w-md text-xs text-muted-foreground">{issue?.message ?? message}</p>
       </div>
-      {onRetry ? (
+      {onRetry && !(error instanceof MicroserviceApiError && error.status === 403) ? (
         <Button type="button" variant="outline" size="sm" onClick={onRetry}>
           <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Retry Request</span>

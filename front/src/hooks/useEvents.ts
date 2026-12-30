@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '@/src/app/providers/AuthProvider';
 import { eventService } from '@/src/services/eventService';
 import type { BmwEventPayload, EventFilterParams } from '@/src/types/event';
 
@@ -8,8 +9,9 @@ export const EVENT_QUERY_KEYS = {
 };
 
 export function useEvents(params: EventFilterParams = {}) {
+  const { user } = useAuth();
   return useQuery({
-    queryKey: EVENT_QUERY_KEYS.list(params),
+    queryKey: [...EVENT_QUERY_KEYS.list(params), user?.id],
     queryFn: () => eventService.list(params),
   });
 }

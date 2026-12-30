@@ -1,12 +1,6 @@
 spring:
   application:
     name: vehicle-catalogue-service
-  security:
-    oauth2:
-      resourceserver:
-        jwt:
-          issuer-uri: ${KEYCLOAK_ISSUER:http://localhost:8081/realms/car-platform}
-          audiences: car-platform-vehicle-service
   jackson:
     deserialization:
       accept-float-as-int: false
@@ -17,15 +11,15 @@ spring:
       ddl-auto: validate
 
 server:
-  address: ${SERVER_ADDRESS:0.0.0.0}
   port: ${SERVER_PORT:8083}
 
 eureka:
   client:
+    enabled: ${EUREKA_ENABLED:true}
     service-url:
       defaultZone: ${EUREKA_SERVER_URL:http://localhost:8761/eureka/}
-  instance:
-    prefer-ip-address: true
+    register-with-eureka: true
+    fetch-registry: true
 
 springdoc:
   paths-to-match: /api/v1/**

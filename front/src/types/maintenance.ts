@@ -4,6 +4,11 @@ export enum MaintenanceType {
   BATTERY_DIAGNOSTICS = 'BATTERY_DIAGNOSTICS',
   BRAKE_INTERVENTION = 'BRAKE_INTERVENTION',
   SOFTWARE_UPDATE = 'SOFTWARE_UPDATE',
+  PREVENTIVE = 'PREVENTIVE',
+  CORRECTIVE = 'CORRECTIVE',
+  INSPECTION = 'INSPECTION',
+  RECALL = 'RECALL',
+  OTHER = 'OTHER',
 }
 
 export enum MaintenanceStatus {
@@ -16,47 +21,69 @@ export enum MaintenanceStatus {
 
 export interface MaintenanceRecord {
   id: string;
-  workOrderCode: string;
+  workOrderCode?: string;
   userId?: string;
   customerName?: string;
   vehicleId: string;
-  vehicleModel: string;
-  vin: string;
-  type: MaintenanceType;
+  vehicleModel?: string;
+  vin?: string;
+  type?: MaintenanceType;
   status: MaintenanceStatus;
-  scheduledDate: string;
+  scheduledDate?: string;
   completedDate?: string;
-  technicianName: string;
-  serviceBay: string;
-  laborCost: number;
-  partsCost: number;
-  totalCost: number;
+  technicianName?: string;
+  serviceBay?: string;
+  laborCost?: number;
+  partsCost?: number;
+  totalCost?: number;
   requestPriority?: MaintenancePriority;
-  interventionSummary: string;
+  interventionSummary?: string;
+  clientId?: string;
+  description?: string;
+  maintenanceType?: MaintenanceType;
+  priority?: MaintenancePriority | typeof priorities[number];
+  technicianId?: string;
+  completionDate?: string;
+  cost?: number;
+  technicianReport?: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface MaintenanceFilterParams {
   search?: string;
   userId?: string;
+  mine?: boolean;
   status?: MaintenanceStatus | 'ALL';
   type?: MaintenanceType | 'ALL';
   page?: number;
   pageSize?: number;
 }
 
+export const priorities = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'] as const;
+
 export interface MaintenancePayload {
   userId?: string;
+  clientId?: string;
   vehicleId: string;
-  type: MaintenanceType;
-  status: MaintenanceStatus;
-  scheduledDate: string;
-  technicianName: string;
-  serviceBay: string;
-  laborCost: number;
-  partsCost: number;
-  interventionSummary: string;
+  type?: MaintenanceType;
+  status?: MaintenanceStatus;
+  scheduledDate?: string;
+  technicianName?: string;
+  serviceBay?: string;
+  laborCost?: number;
+  partsCost?: number;
+  interventionSummary?: string;
+  description?: string;
+  maintenanceType?: MaintenanceType;
+  priority?: MaintenancePriority | typeof priorities[number];
 }
+
+export type MaintenanceAction =
+  | { action: 'assign'; body: { technicianId: string } }
+  | { action: 'schedule'; body: { scheduledDate: string } }
+  | { action: 'complete'; body: { cost: number; technicianReport: string } }
+  | { action: 'start' | 'cancel'; body?: never };
 
 export enum MaintenanceRequestType {
   PREVENTIVE = 'PREVENTIVE',

@@ -1,3 +1,4 @@
+import { SupervisionPage } from '@/src/pages/back-office/SupervisionPage';
 import { FleetLayout } from '@/src/features/fleet/FleetLayout';
 import { Categories, Dealerships } from '@/src/features/fleet/References';
 import { Instances } from '@/src/features/fleet/Instances';
@@ -89,6 +90,7 @@ export function AppRouter() {
           }
         >
           <Route index element={<AdminDashboard />} />
+          <Route path="supervision" element={<SupervisionPage />} />
           <Route path="users" element={<UserManagementPage />} />
           <Route path="vehicles" element={<FleetLayout />}>
             <Route index element={<VehicleManagementPage />} />

@@ -1,3 +1,6 @@
+import { isPreviewModeEnabled } from '@/src/services/api/gatewayConfig';
+import { serviceIssue } from '@/src/utils/serviceIssue';
+import { useLoyaltyTiers } from '@/src/hooks/useLoyaltyManagement';
 import { Link } from 'react-router-dom';
 import {
   CalendarCheck,
@@ -18,6 +21,7 @@ import {
   useMonthlyOrderAnalytics,
   useReservationsOrders,
 } from '@/src/hooks/useReservations';
+import { useUsers } from '@/src/hooks/useUsers';
 import { useVehicles, useStockTotals } from '@/src/hooks/useVehicles';
 import { MaintenanceStatus } from '@/src/types/maintenance';
 import { ReclamationStatus } from '@/src/types/reclamation';
@@ -25,14 +29,36 @@ import { PaymentStatus } from '@/src/types/reservation';
 import { formatCurrency, formatDate, formatEnumLabel } from '@/src/utils/formatters';
 
 export function AdminDashboard() {
-  const { data: vehiclesData } = useVehicles({ page: 1, pageSize: 1 });
-  const { data: ordersData } = useReservationsOrders({ page: 1, pageSize: 100 });
-  const { data: eventsData } = useEvents({ page: 1, pageSize: 100 });
-  const { data: reclamationsData } = useReclamations({ page: 1, pageSize: 100 });
-  const { data: maintenanceData } = useMaintenance({ page: 1, pageSize: 100 });
-  const { data: monthlyRevenue } = useMonthlyOrderAnalytics();
+  const usersQuery = useUsers({ page: 1, pageSize: 100 });
+  const usersData = usersQuery.isError ? undefined : usersQuery.data;
+  const vehiclesQuery = useVehicles({ page: 1, pageSize: 1 });
+  const vehiclesData = vehiclesQuery.isError ? undefined : vehiclesQuery.data;
+  const ordersQuery = useReservationsOrders({ page: 1, pageSize: 100 });
+  const ordersData = ordersQuery.isError ? undefined : ordersQuery.data;
+  const eventsQuery = useEvents({ page: 1, pageSize: 100 });
+  const eventsData = eventsQuery.isError ? undefined : eventsQuery.data;
+  const reclamationsQuery = useReclamations({ page: 1, pageSize: 100 });
+  const reclamationsData = reclamationsQuery.isError ? undefined : reclamationsQuery.data;
+  const maintenanceQuery = useMaintenance({ pageSize: Number.MAX_SAFE_INTEGER });
+  const maintenanceData = maintenanceQuery.isError ? undefined : maintenanceQuery.data;
+  const revenueQuery = useMonthlyOrderAnalytics();
+  const monthlyRevenue = revenueQuery.isError ? undefined : revenueQuery.data;
 
-  const { data: totalStockUnits } = useStockTotals();
+  const stockQuery = useStockTotals();
+  const totalStockUnits = stockQuery.isError ? undefined : stockQuery.data;
+  const loyaltyQuery = useLoyaltyTiers(!isPreviewModeEnabled());
+  const checks = [
+    { label: 'Users', query: usersQuery },
+    { label: 'Vehicles', query: vehiclesQuery },
+    { label: 'Orders', query: ordersQuery },
+    { label: 'Events', query: eventsQuery },
+    { label: 'Reclamations', query: reclamationsQuery },
+    { label: 'Maintenance', query: maintenanceQuery },
+    { label: 'Revenue', query: revenueQuery },
+    { label: 'Stock', query: stockQuery },
+    { label: 'Loyalty', query: loyaltyQuery },
+  ];
+  const failed = checks.filter(({ query }) => query.isError);
   const orders = ordersData?.items ?? [];
   const paidOrdersTotal = orders
     .filter((o) => o.paymentStatus === PaymentStatus.SIMULATED_PAID)
@@ -54,7 +80,7 @@ export function AdminDashboard() {
 
   const maintenanceList = maintenanceData?.items ?? [];
   const activeMaintenance = maintenanceList.filter(
-    (m) => m.status === MaintenanceStatus.IN_PROGRESS || m.status === MaintenanceStatus.SCHEDULED
+    (m) => m.status !== MaintenanceStatus.CANCELLED && m.status !== MaintenanceStatus.COMPLETED
   ).length;
 
   return (
@@ -80,11 +106,30 @@ export function AdminDashboard() {
         </div>
       </div>
 
+      {failed.length > 0 && (
+        <section aria-label="Unavailable data" className="rounded-lg border border-amber-500/25 bg-amber-500/5 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h3 role="status" className="text-sm font-semibold text-foreground">Some data could not be loaded</h3>
+            <Button size="sm" variant="outline" disabled={failed.some(({ query }) => query.isFetching)}
+              onClick={() => failed.forEach(({ query }) => void query.refetch())}>
+              Retry failed requests
+            </Button>
+          </div>
+          <ul className="mt-3 flex flex-wrap gap-2 text-xs">
+            {failed.map(({ label, query }) => (
+              <li className="rounded-md bg-card px-3 py-2 text-muted-foreground" key={label}>
+                <strong className="text-foreground">{label}</strong> · {serviceIssue(query.error)?.title ?? 'Request failed'}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <StatCard
           label="User Service"
-          value="—"
-          detail="Profile API not installed"
+          value={usersData?.total ?? '—'}
+          detail="Registered profiles & garages"
           icon={Users}
         />
         <StatCard
@@ -95,31 +140,33 @@ export function AdminDashboard() {
         />
         <StatCard
           label="Orders & Invoicing"
-          value={formatCurrency(paidOrdersTotal)}
-          detail={`${orders.length} total bookings & orders`}
+          value={ordersData ? formatCurrency(paidOrdersTotal) : '—'}
+          detail={`${ordersData ? orders.length : '—'} total bookings & orders`}
           icon={CalendarCheck}
         />
         <StatCard
           label="Event Service"
-          value={events.length}
-          detail={`${totalEventGuests} confirmed guests`}
+          value={eventsData ? events.length : '—'}
+          detail={`${eventsData ? totalEventGuests : '—'} confirmed guests`}
           icon={CalendarDays}
         />
         <StatCard
           label="Reclamations"
-          value={openClaims}
+          value={reclamationsData ? openClaims : '—'}
           detail={`Avg satisfaction: ${avgSatisfaction}/5`}
           icon={MessageSquareWarning}
         />
         <StatCard
           label="Maintenance Service"
-          value={activeMaintenance}
+          value={maintenanceData ? activeMaintenance : '—'}
           detail="Active / scheduled bays"
           icon={Wrench}
         />
       </div>
 
       <AnalyticsCharts
+        revenueUnavailable={revenueQuery.isError}
+        maintenanceUnavailable={maintenanceQuery.isError}
         monthlyRevenue={monthlyRevenue ?? []}
         maintenanceRecords={maintenanceList}
       />
@@ -138,6 +185,7 @@ export function AdminDashboard() {
             </Link>
           </div>
           <div className="divide-y divide-border">
+            {ordersQuery.isError && <p className="p-5 text-sm text-muted-foreground">Orders unavailable</p>}
             {orders.slice(0, 4).map((ord) => (
               <div
                 key={ord.id}
@@ -179,6 +227,7 @@ export function AdminDashboard() {
             </Link>
           </div>
           <div className="divide-y divide-border">
+            {reclamationsQuery.isError && <p className="p-5 text-sm text-muted-foreground">Reclamations unavailable</p>}
             {reclamations.slice(0, 2).map((rec) => (
               <div
                 key={rec.id}
@@ -204,10 +253,10 @@ export function AdminDashboard() {
               >
                 <div className="min-w-0">
                   <div className="font-medium text-foreground truncate">
-                    {mnt.workOrderCode} · {mnt.vehicleModel}
+                    {mnt.id} · {mnt.vehicleModel}
                   </div>
                   <div className="text-xs text-muted-foreground">
-                    {mnt.technicianName} · {formatCurrency(mnt.totalCost)}
+                    {mnt.technicianId || 'Unassigned'} · {mnt.cost == null ? '—' : formatCurrency(mnt.cost)}
                   </div>
                 </div>
                 <Badge

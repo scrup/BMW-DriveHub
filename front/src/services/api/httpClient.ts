@@ -3,15 +3,21 @@ import { API_GATEWAY_BASE_URL } from '@/src/services/api/gatewayConfig';
 import { MicroserviceApiError } from '@/src/utils/apiError';
 import type { ApiErrorPayload } from '@/src/types/api';
 
-type TokenGetter = () => string | null | Promise<string | null>;
+type TokenGetter = () => string | null;
+type UnauthorizedHandler = () => void;
 
 let getAccessToken: TokenGetter = () => null;
+let onUnauthorized: UnauthorizedHandler = () => {};
 
 /**
  * Registers in-memory access token accessors from the Keycloak adapter.
  */
-export function registerAuthInterceptors(tokenGetter: TokenGetter): void {
+export function registerAuthInterceptors(
+  tokenGetter: TokenGetter,
+  unauthorizedCallback: UnauthorizedHandler
+): void {
   getAccessToken = tokenGetter;
+  onUnauthorized = unauthorizedCallback;
 }
 
 export const httpClient = axios.create({
@@ -24,8 +30,8 @@ export const httpClient = axios.create({
 });
 
 httpClient.interceptors.request.use(
-  async (config: InternalAxiosRequestConfig) => {
-    const token = await getAccessToken();
+  (config: InternalAxiosRequestConfig) => {
+    const token = getAccessToken();
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -37,10 +43,15 @@ httpClient.interceptors.request.use(
 httpClient.interceptors.response.use(
   (response) => response,
   (error: AxiosError<Partial<ApiErrorPayload>>) => {
-    const status = error.response?.status ?? 500;
+    const status = error.response?.status ?? 0;
+    if (status === 401) {
+      onUnauthorized();
+    }
+
     const payload: ApiErrorPayload = {
       status,
-      code: error.response?.data?.code ?? 'GATEWAY_ERROR',
+      code: error.response?.data?.code ??
+        (['ECONNABORTED', 'ETIMEDOUT'].includes(error.code ?? '') ? 'TIMEOUT' : 'GATEWAY_ERROR'),
       message:
         error.response?.data?.message ??
         error.response?.data?.detail ??

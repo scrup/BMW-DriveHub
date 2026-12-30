@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { maintenanceService } from '@/src/services/maintenanceService';
 import type {
+  MaintenanceAction,
   MaintenanceFilterParams,
   MaintenancePayload,
   MaintenanceRequestPayload,
@@ -25,6 +26,17 @@ export function useCreateMaintenance() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload: MaintenancePayload) => maintenanceService.create(payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: MAINTENANCE_QUERY_KEYS.all });
+    },
+  });
+}
+
+export function useMaintenanceAction() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, change }: { id: string; change: MaintenanceAction }) =>
+      maintenanceService.change(id, change),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: MAINTENANCE_QUERY_KEYS.all });
     },

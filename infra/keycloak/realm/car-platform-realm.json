@@ -28,6 +28,18 @@
       },
       "protocolMappers": [
         {
+          "name": "maintenance audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "car-platform-maintenance-service",
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
           "name": "gateway audience",
           "protocol": "openid-connect",
           "protocolMapper": "oidc-audience-mapper",

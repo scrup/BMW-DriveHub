@@ -180,7 +180,7 @@ export function VehicleManagementPage() {
           <TableSkeleton rows={5} />
         ) : isError ? (
           <div className="p-6">
-            <ErrorState message={extractApiErrorMessage(error)} onRetry={() => void refetch()} />
+            <ErrorState error={error} message={extractApiErrorMessage(error)} onRetry={() => void refetch()} />
           </div>
         ) : !data || data.items.length === 0 ? (
           <EmptyState

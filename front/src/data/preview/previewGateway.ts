@@ -18,6 +18,7 @@ import {
 import {
   MaintenanceStatus,
   MaintenanceType,
+  type MaintenanceAction,
   type MaintenanceFilterParams,
   type MaintenancePayload,
   type MaintenanceRecord,
@@ -587,9 +588,9 @@ export const previewGateway = {
       const q = params.search.toLowerCase();
       result = result.filter(
         (m) =>
-          m.workOrderCode.toLowerCase().includes(q) ||
-          m.vehicleModel.toLowerCase().includes(q) ||
-          m.technicianName.toLowerCase().includes(q)
+          (m.workOrderCode ?? '').toLowerCase().includes(q) ||
+          (m.vehicleModel ?? '').toLowerCase().includes(q) ||
+          (m.technicianName ?? '').toLowerCase().includes(q)
       );
     }
     if (params.status && params.status !== 'ALL') {
@@ -606,10 +607,11 @@ export const previewGateway = {
     const user = payload.userId
       ? usersState.find((u) => u.id === payload.userId)
       : undefined;
-    const totalCost = Math.max(0, payload.laborCost + payload.partsCost);
+    const totalCost = Math.max(0, (payload.laborCost ?? 0) + (payload.partsCost ?? 0));
     const created: MaintenanceRecord = {
       ...payload,
       id: `mnt-${Date.now()}`,
+      status: payload.status ?? MaintenanceStatus.PENDING,
       workOrderCode: `WO-BMW-${Math.floor(4500 + Math.random() * 500)}`,
       customerName: user ? `${user.firstName} ${user.lastName}` : 'Showroom Fleet',
       vehicleModel: vehicle?.model ?? 'BMW Vehicle',
@@ -619,6 +621,25 @@ export const previewGateway = {
     };
     maintenanceState = [created, ...maintenanceState];
     return created;
+  },
+
+  changeMaintenance(id: string, change: MaintenanceAction): MaintenanceRecord {
+    const record = maintenanceState.find((item) => item.id === id);
+    if (!record) throw new Error('Maintenance record not found.');
+    const status = {
+      assign: record.status,
+      schedule: MaintenanceStatus.SCHEDULED,
+      start: MaintenanceStatus.IN_PROGRESS,
+      complete: MaintenanceStatus.COMPLETED,
+      cancel: MaintenanceStatus.CANCELLED,
+    }[change.action];
+    const updated: MaintenanceRecord = {
+      ...record,
+      ...change.body,
+      status,
+    };
+    maintenanceState = maintenanceState.map((item) => item.id === id ? updated : item);
+    return updated;
   },
 
   updateMaintenanceStatus(
@@ -646,7 +667,7 @@ export const previewGateway = {
         id: record.id,
         vehicleId: record.vehicleId,
         clientId: record.userId ?? '',
-        description: record.interventionSummary,
+        description: record.interventionSummary ?? record.description ?? '',
         maintenanceType: record.type === MaintenanceType.SERVICE_APPOINTMENT
           ? MaintenanceRequestType.PREVENTIVE
           : record.type === MaintenanceType.REPAIR_INTERVENTION || record.type === MaintenanceType.BRAKE_INTERVENTION
@@ -654,7 +675,7 @@ export const previewGateway = {
             : record.type === MaintenanceType.BATTERY_DIAGNOSTICS
               ? MaintenanceRequestType.INSPECTION
               : MaintenanceRequestType.OTHER,
-        priority: record.requestPriority ?? (record.totalCost >= 800 ? RequestPriority.HIGH : RequestPriority.MEDIUM),
+        priority: record.requestPriority ?? ((record.totalCost ?? 0) >= 800 ? RequestPriority.HIGH : RequestPriority.MEDIUM),
         status: record.status === MaintenanceStatus.COMPLETED
           ? MaintenanceRequestStatus.COMPLETED
           : record.status === MaintenanceStatus.IN_PROGRESS
@@ -669,7 +690,7 @@ export const previewGateway = {
           ? null
           : record.scheduledDate ? new Date(record.scheduledDate).toISOString() : null,
         completionDate: record.completedDate ? new Date(record.completedDate).toISOString() : null,
-        cost: record.totalCost,
+        cost: record.totalCost ?? record.cost ?? 0,
         technicianReport: null,
         createdAt: record.createdAt,
         updatedAt: record.createdAt,
@@ -767,7 +788,7 @@ export const previewGateway = {
   scheduleMaintenanceRequest(id: string, scheduledDate: string): MaintenanceRequestRecord {
     const existing = maintenanceState.find(item => item.id === id);
     if (!existing) throw new Error('Maintenance request not found.');
-    if (existing.status !== MaintenanceStatus.PENDING || !existing.technicianName.trim()) {
+    if (existing.status !== MaintenanceStatus.PENDING || !(existing.technicianName ?? '').trim()) {
       throw new Error('Assign a technician to a pending request before scheduling it.');
     }
     const updated = {

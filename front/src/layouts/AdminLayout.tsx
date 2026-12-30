@@ -5,6 +5,7 @@ import { Sidebar } from '@/src/components/organisms/Sidebar';
 
 const ROUTE_TITLES: Record<string, string> = {
   '/admin': 'Executive Dashboard',
+  '/admin/supervision': 'Service Supervision',
   '/admin/users': 'Users',
   '/admin/vehicles': 'Vehicle Service · Catalog & Stock',
   '/admin/orders': 'Reservation & Order Service',

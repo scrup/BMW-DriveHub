@@ -43,8 +43,8 @@ const PREVIEW_PROFILES: Record<UserRole, AuthUser> = {
     lastName: 'Vogt', role: UserRole.ADMIN, lastLoginAt: new Date().toISOString(),
   },
   [UserRole.TECHNICIEN]: {
-    id: 'usr-tech-01', email: 'technician@bmw-platform.example', firstName: 'Anja',
-    lastName: 'Becker', role: UserRole.TECHNICIEN, lastLoginAt: new Date().toISOString(),
+    id: 'usr-tech-01', email: 'technician@bmw-platform.example', firstName: 'Eva',
+    lastName: 'Fischer', role: UserRole.TECHNICIEN, lastLoginAt: new Date().toISOString(),
   },
 };
 
@@ -56,11 +56,7 @@ function userFromToken(token: CarPlatformToken): AuthUser | null {
     email: token.email ?? '',
     firstName: token.given_name ?? token.preferred_username ?? 'User',
     lastName: token.family_name ?? '',
-    role: roles.includes('ADMIN')
-      ? UserRole.ADMIN
-      : roles.some(role => role.toUpperCase() === 'TECHNICIEN')
-        ? UserRole.TECHNICIEN
-        : UserRole.CUSTOMER,
+    role: roles.includes('ADMIN') ? UserRole.ADMIN : UserRole.CUSTOMER,
     customerId: token.sub,
     lastLoginAt: new Date().toISOString(),
   };
@@ -87,18 +83,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    registerAuthInterceptors(async () => {
-      if (!keycloak.authenticated) return null;
-      try {
-        await keycloak.updateToken(30);
-        accessTokenRef.current = keycloak.token ?? null;
-        return accessTokenRef.current;
-      } catch {
-        clearSession();
-        return null;
-      }
+    // A downstream service can reject the gateway even with a valid user session.
+    // Let Keycloak confirm the session without replaying the failed API request.
+    let checking = false;
+    registerAuthInterceptors(() => accessTokenRef.current, () => {
+      const token = accessTokenRef.current;
+      if (checking || !token || !keycloak.authenticated) return;
+      checking = true;
+      void keycloak.updateToken(-1)
+        .then(() => {
+          if (accessTokenRef.current === token) syncKeycloakSession();
+        })
+        .catch(() => {
+          if (accessTokenRef.current === token) clearSession();
+        })
+        .finally(() => { checking = false; });
     });
-  }, [clearSession]);
+  }, [clearSession, syncKeycloakSession]);
 
   useEffect(() => {
     if (previewEnabled) return;
@@ -106,17 +107,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void keycloak.init({ onLoad: 'check-sso', pkceMethod: 'S256', checkLoginIframe: false })
       .then(authenticated => {
         if (mounted && authenticated) {
-          // Re-issue the access token after Keycloak client scopes change so that
-          // newly configured service audiences are present in this browser session.
-          return keycloak.updateToken(-1).then(() => {
-            if (!mounted) return;
-            syncKeycloakSession();
-            const clientId = keycloak.tokenParsed?.sub;
-            if (clientId) {
-              void httpClient.post(`/api/users/${encodeURIComponent(clientId)}/onboarding`)
-                .catch(error => console.error('Loyalty account onboarding failed', error));
-            }
-          });
+          syncKeycloakSession();
+          const clientId = keycloak.tokenParsed?.sub;
+          if (clientId) {
+            void httpClient.post(`/api/users/${encodeURIComponent(clientId)}/onboarding`)
+              .catch(error => console.error('Loyalty account onboarding failed', error));
+          }
         }
       })
       .catch(error => {

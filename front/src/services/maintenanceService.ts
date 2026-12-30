@@ -4,6 +4,7 @@ import { httpClient } from '@/src/services/api/httpClient';
 import { previewGateway } from '@/src/data/preview/previewGateway';
 import type { PaginatedResponse } from '@/src/types/api';
 import type {
+  MaintenanceAction,
   MaintenanceRequestPayload,
   MaintenanceRequestRecord,
   MaintenanceFilterParams,
@@ -97,12 +98,28 @@ export const maintenanceService = {
     }
     const created = await this.createRequest({
       vehicleId: payload.vehicleId,
-      description: payload.interventionSummary,
-      maintenanceType: maintenanceTypeFromLegacy(payload.type),
+      description: payload.interventionSummary ?? payload.description ?? '',
+      maintenanceType: maintenanceTypeFromLegacy(payload.type ?? payload.maintenanceType),
       priority: ApiPriority.MEDIUM,
       clientId: payload.userId,
     }, payload.userId ?? '');
     return toLegacyRecord(created);
+  },
+
+  async change(id: string, change: MaintenanceAction): Promise<MaintenanceRecord> {
+    if (isPreviewModeEnabled()) {
+      return previewGateway.changeMaintenance(id, change);
+    }
+    const request = change.action === 'assign'
+      ? await this.assignTechnician(id, change.body.technicianId)
+      : change.action === 'schedule'
+        ? await this.scheduleRequest(id, change.body.scheduledDate)
+        : change.action === 'start'
+          ? await this.startRequest(id)
+          : change.action === 'complete'
+            ? await this.completeRequest(id, change.body.cost, change.body.technicianReport)
+            : await this.cancelRequest(id);
+    return toLegacyRecord(request);
   },
 
   async updateStatus(

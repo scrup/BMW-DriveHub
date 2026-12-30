@@ -21,6 +21,20 @@ import org.springframework.web.client.RestClient;
 class KeycloakUserServiceTest {
 
     @Test
+    void missingSecretBlocksDirectoryBeforeAnyRequest() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        var properties = new KeycloakAdminProperties(URI.create("http://keycloak.test"),
+                "car-platform", "car-platform-user-management", "");
+        var service = new KeycloakUserService(builder, properties);
+        org.junit.jupiter.api.Assertions.assertThrows(DirectoryNotConfiguredException.class,
+                () -> service.listUsers(null, 0, 1));
+        assertThat(new com.bmwdrivehub.usermanagement.HealthController(properties).health())
+                .containsEntry("status", "NOT_CONFIGURED");
+        server.verify();
+    }
+
+    @Test
     void obtainsServiceAccountTokenAndReturnsUserDirectoryFields() {
         RestClient.Builder builder = RestClient.builder().baseUrl("http://keycloak.test");
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();

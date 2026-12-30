@@ -1,0 +1,38 @@
+server:
+  address: 127.0.0.1
+  port: 18090
+  error:
+    include-message: never
+spring:
+  application:
+    name: drivehub-gateway
+  cloud:
+    gateway:
+      server:
+        webflux:
+          httpclient:
+            connect-timeout: 3000
+            response-timeout: 11s
+    loadbalancer:
+      cache:
+        enabled: false
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://localhost:8081/realms/car-platform
+          jwk-set-uri: http://127.0.0.1:8081/realms/car-platform/protocol/openid-connect/certs
+          audiences: car-platform-gateway
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_SERVER_URL:http://127.0.0.1:8761/eureka/}
+    registry-fetch-interval-seconds: 10
+    register-with-eureka: true
+    fetch-registry: true
+  instance:
+    hostname: localhost
+    ip-address: 127.0.0.1
+    prefer-ip-address: true
+    health-check-url-path: /health
+    status-page-url-path: /health
