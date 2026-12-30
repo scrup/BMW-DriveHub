@@ -89,6 +89,9 @@ export async function probe(url, registryResult, service) {
     const raw = await response.text();
     const fidelity = service === 'fidelity' && new URL(url).pathname === '/health';
     const body = fidelity && raw.trim().toLowerCase() === 'ok' ? {ok:true} : JSON.parse(raw);
+    if (service === 'reclamation' && (body?.service !== 'reclamation-service' || body?.database !== 'connected')) {
+      return {...result,state:'down',detail:'Check Reclamation service / MongoDB'};
+    }
     const status = typeof body?.status === 'string' ? body.status.toUpperCase() : '';
     if (status === 'NOT_CONFIGURED') return { ...result, state: 'unset', detail: 'Service account missing' };
     if (['DOWN','OUT_OF_SERVICE','FAIL','ERROR','UNHEALTHY'].includes(status)) {
@@ -139,7 +142,8 @@ export function installSupervision(app, config, requireIdentity, requireAdmin) {
     }
     const claims = process.env.RECLAMATION_HEALTH_URL;
     if (mode === 'Tailscale' && enabled.has('reclamation') && /^http:\/\/127\.0\.0\.1:\d+$/.test(claims)) {
-      add('Reclamations','Services',probe(claims + '/actuator/health'));
+      add('Reclamations','Services',probe(claims + '/health',undefined,'reclamation').then(result => ({...result,
+        detail: result.detail + (config.reclamationEnabled ? '' : ' · Health only')})));
     } else add('Reclamations','Services',{state:'unset',detail:'No gateway route'});
     add('Node.js Gateway','Platform',probe('http://127.0.0.1:' + config.port + '/health'));
     add('Spring Cloud Gateway','Platform',probe(spring + '/health'));

@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import net from 'node:net';
-import {config, services, localIP, status, outgoing, share, authorized} from './network.js';
+import {catalogueReaders, relayPeers, config, services, localIP, status, outgoing, share, authorized} from './network.js';
 
 async function main() {
   const action = process.argv[2] ?? 'Check';
@@ -10,10 +10,11 @@ async function main() {
   console.log('IP Tailscale locale',self);
   if (action === 'Ready') return;
   if (action === 'Share') {
-    if (!Object.values(peers).some(p => p?.share.length)) console.log('Acces limite a ce PC. Aucun collegue autorise.');
+    const inbound = relayPeers(peers, catalogueReaders(), self);
+    if (!inbound.some(p => p?.share.length)) console.log('Acces limite a ce PC. Aucun collegue autorise.');
     for (const port of [8761,8083]) {
 
-      await share(peers,self,port);
+      await share(inbound,self,port);
       console.log('Partage filtre actif',self,port);
     }
     return;

@@ -2,6 +2,7 @@ param(
   [ValidateSet('Check','Gateway','Share')][string]$Action='Check',
   [ValidateSet(18080,18081)][int]$Port=18081,
   [switch]$FidelityHealthOnly,
+  [switch]$ReclamationProxy,
   [switch]$EventProxy
 )
 $ErrorActionPreference='Stop'
@@ -22,6 +23,10 @@ try {
     $info.EnvironmentVariables['PORT']="$Port"
     $peers=Get-Content "$PSScriptRoot\tailscale\peers.local.json" -Raw | ConvertFrom-Json
     $keys=[ordered]@{fidelity='AUTH_PROXY_SECRET';reservation='RESERVATION_PROXY_SECRET';maintenance='MAINTENANCE_PROXY_SECRET'}
+    if ($ReclamationProxy) {
+      if (!$peers.reclamation) {throw 'Configurer Reclamation avant le mode proxy.'}
+      $keys.reclamation='RECLAMATION_PROXY_SECRET'
+    } else { $info.EnvironmentVariables.Remove('RECLAMATION_PROXY_SECRET') }
     if ($EventProxy) {
       if (!$peers.event) { throw 'Configurer Event avant le mode proxy.' }
       $info.Arguments+=' --events'
@@ -51,7 +56,7 @@ try {
         $info.EnvironmentVariables['BMW_FIDELITY_HEALTH_ONLY']='1'
         continue
       }
-      if (!$value -or $value -cin $used -or ($name -in 'maintenance','event' -and $value -notmatch '^[!-~]{32,}$')) { throw "Secret $name invalide ou reutilise." }
+      if (!$value -or $value -cin $used -or ($name -in 'maintenance','event','reclamation' -and $value -notmatch '^[!-~]{32,}$')) { throw "Secret $name invalide ou reutilise." }
       $used+=$value
       $info.EnvironmentVariables[$key]=$value
     }

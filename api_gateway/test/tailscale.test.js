@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';
 import { once } from 'node:events';
-import { config, valid, localIP, authorized, permits, outgoing } from '../tailscale/network.js';
+import { relayPeers, config, valid, localIP, authorized, permits, outgoing } from '../tailscale/network.js';
 
 const ip = '100.67.0.2';
 const self = '100.67.0.1';
@@ -42,4 +42,17 @@ test('Missing colleague closes local socket without any forwarding',async t=>{
   const socket=net.connect(server.address().port,'127.0.0.1');
   socket.resume();
   await once(socket,'close');
+});
+
+test('Catalogue access is inbound only and preserves existing grants', () => {
+  const reader = '100.67.0.3';
+  const inbound = relayPeers(peers,[reader,ip],self);
+  assert.equal(permits(inbound,reader,8083),true);
+  assert.equal(permits(inbound,reader,8761),false);
+  assert.equal(permits(inbound,ip,8761),true);
+  assert.equal(permits(inbound,ip,8083),true);
+  assert.equal(permits(inbound,'100.67.0.4',8083),false);
+  assert.equal(permits(peers,ip,8083),false);
+  for (const invalid of [null,reader,[self],['192.168.0.1']])
+    assert.throws(()=>relayPeers(peers,invalid,self));
 });

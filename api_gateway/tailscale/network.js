@@ -71,6 +71,20 @@ export async function outgoing(peer, port, self) {
     child.stdout.pipe(client);
   });
 }
+// Catalogue readers do not become outbound proxy targets or gain registry access.
+export function catalogueReaders() {
+  try {
+    return JSON.parse(readFileSync(new URL('./catalogue.local.json', import.meta.url), 'utf8').replace(/^\uFEFF/, ''));
+  } catch (err) {
+    if (err.code === 'ENOENT') return [];
+    throw err;
+  }
+}
+export function relayPeers(peers, readers, self) {
+  if (!Array.isArray(readers) || readers.some(ip => !valid(ip) || ip === self))
+    throw Error('Adresses du catalogue incorrectes');
+  return [...Object.values(peers), ...readers.map(ip => ({ip, share:[8083]}))];
+}
 export function permits(peers, ip, port) {
   return Object.values(peers).some(p => p?.ip === ip && p.share.includes(port));
 }

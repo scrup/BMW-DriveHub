@@ -74,3 +74,17 @@ Depuis api_gateway, la commande suivante démarre la Gateway en mode de supervis
 La supervision accepte un GET /health avec le texte exact ok ou un objet JSON de santé. Le statut HTTP et la présence dans Eureka sont indépendants. Les routes métier authentifiées de Fidelity renvoient 503 dans ce mode. Au lancement interactif habituel sans secret configuré, appuyer sur Entrée à la demande du secret Fidelity conserve ce comportement.
 
 Une fois le pair et son propriétaire vérifiés, contrôler le titre et les chemins de /v3/api-docs, puis l'instance FIDELITY-CAMPAIGN-SERVICE dans le registre. Pour activer les appels métier, relancer uniquement la Gateway sans -FidelityHealthOnly et fournir AUTH_PROXY_SECRET via l'invite masquée. Ne jamais enregistrer le secret dans peers.local.json. Vérifier les rôles et la propriété des ressources avec les comptes de test avant d'activer les routes Spring directes.
+
+### Accès au catalogue depuis les PC de l’équipe
+
+Pour autoriser le port TCP 8083 indépendamment des destinations de la Gateway, créer `tailscale/catalogue.local.json` avec un tableau d’IPv4 Tailscale vérifiées, par exemple `["100.67.0.3"]`. Ce fichier local est ignoré par Git. Les droits s’ajoutent à ceux de `peers.local.json`. Le relais donne accès au port complet, les contrôles applicatifs restent en vigueur. Pour révoquer une adresse, vérifier les deux fichiers. Relancer uniquement le relais Share après modification.
+
+Depuis le PC distant, vérifier la réponse HTTP de `/api/v1/vehicles` sur l’adresse Tailscale du catalogue. Le test TCP seul ne prouve pas que le relais a accepté le pair.
+
+### Réclamations (Express et MongoDB)
+
+Dans `peers.local.json`, ajouter la clé `reclamation` avec un objet de la forme `{"ip":"100.67.0.3","port":3005,"share":[8761]}` en remplaçant l’adresse par l’IP du pair vérifié. Relancer le relais Share pour prendre en compte le filtre Eureka. Le contrôle de disponibilité utilise `/health` et vérifie aussi la connexion MongoDB.
+
+Depuis api_gateway, lancer la Gateway sur un port libre avec `.\start-tailscale.ps1 -Action Gateway -Port 18080 -ReclamationProxy`. Saisir le secret Fidelity puis celui de Réclamations lorsque ces deux services sont configurés. Le secret Réclamations doit être distinct, contenir au moins 32 caractères ASCII imprimables sans espace et correspondre à AUTH_PROXY_SECRET sur le service Node de Réclamations. Sans le commutateur, seule la supervision est activée pour ce service.
+
+La Gateway valide le JWT localement et transmet au service uniquement le sujet et le rôle vérifiés avec le secret, sans JWT ni cookies. Les routes de consultation, création, réponse, changement de statut (ADMIN) et satisfaction utilisent /api/v1/reclamations. MongoDB et RabbitMQ ne sont pas exposés par ce relais.

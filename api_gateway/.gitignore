@@ -1,3 +1,4 @@
 node_modules/
 .env
 tailscale/peers.local.json
+tailscale/catalogue.local.json

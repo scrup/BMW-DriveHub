@@ -103,6 +103,26 @@ function createServiceProxy(target, unavailableMessage, prepareRequest) {
   });
 }
 
+// Only the loopback tunnel created for the configured Tailscale peer is eligible.
+const claimsTarget = process.env.RECLAMATION_HEALTH_URL;
+const claimsSecret = process.env.RECLAMATION_PROXY_SECRET;
+if (process.env.BMW_TAILSCALE === '1' && /^http:\/\/127\.0\.0\.1:\d+$/.test(claimsTarget)) {
+  const ready = /^[!-~]{32,}$/.test(claimsSecret ?? '') &&
+    ![config.proxySecret,config.maintenanceSecret,config.reservationSecret,process.env.EVENT_PROXY_SECRET].includes(claimsSecret);
+  config.reclamationEnabled = ready;
+  const forward = ready ? createServiceProxy(claimsTarget, 'Reclamation service unavailable', (proxyReq,req) => {
+    for (const key of proxyReq.getHeaderNames()) {
+      if (!['host','content-length','content-type','accept'].includes(key)) proxyReq.removeHeader(key);
+    }
+    addTrustedHeaders(proxyReq,req,claimsSecret);
+  }) : (_req,res) => res.status(503).json({message:'Reclamations monitoring only'});
+  const base = '/api/v1/reclamations';
+  const item = base + '/:id([a-fA-F0-9-]{36})';
+  app.get([base,item], requireIdentity, forward);
+  app.post([base,item+'/replies',item+'/satisfaction'], requireIdentity, forward);
+  app.patch(item+'/status', requireIdentity, requireAdmin, forward);
+}
+
 const rustServiceProxy = fidelityHealthOnly
   ? (_req, res) => res.status(503).json({message:'Fidelity monitoring only. Configure the proxy secret to enable business requests.'})
   : createServiceProxy(config.rustServiceUrl, 'Rust service is unavailable',
