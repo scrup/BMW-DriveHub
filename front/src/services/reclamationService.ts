@@ -35,6 +35,19 @@ export const reclamationService = {
     return response.data;
   },
 
+  async update(id: string, payload: { subject: string; description: string }): Promise<Reclamation> {
+    if (isPreviewModeEnabled()) return previewGateway.updateReclamation(id, payload);
+    const response = await httpClient.patch<Reclamation>(
+      API_ENDPOINTS.RECLAMATION_SERVICE.BY_ID(id), payload
+    );
+    return response.data;
+  },
+
+  async remove(id: string): Promise<void> {
+    if (isPreviewModeEnabled()) return previewGateway.deleteReclamation(id);
+    await httpClient.delete(API_ENDPOINTS.RECLAMATION_SERVICE.BY_ID(id));
+  },
+
   async reply(
     id: string,
     authorName: string,
@@ -51,6 +64,15 @@ export const reclamationService = {
     return response.data;
   },
 
+  async updateReply(ticketId: string, replyId: string, message: string): Promise<void> {
+    if (isPreviewModeEnabled()) return previewGateway.updateReclamationReply(ticketId, replyId, message);
+    await httpClient.patch(`${API_ENDPOINTS.RECLAMATION_SERVICE.BASE}/${ticketId}/suivis/${replyId}`, { contenu: message });
+  },
+
+  async deleteReply(ticketId: string, replyId: string): Promise<void> {
+    if (isPreviewModeEnabled()) return previewGateway.deleteReclamationReply(ticketId, replyId);
+    await httpClient.delete(`${API_ENDPOINTS.RECLAMATION_SERVICE.BASE}/${ticketId}/suivis/${replyId}`);
+  },
   async updateStatus(id: string, status: ReclamationStatus): Promise<Reclamation> {
     if (isPreviewModeEnabled()) {
       return previewGateway.updateReclamationStatus(id, status);

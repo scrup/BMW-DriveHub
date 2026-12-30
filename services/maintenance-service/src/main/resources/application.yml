@@ -1,0 +1,94 @@
+server:
+  address: ${SERVER_ADDRESS:0.0.0.0}
+  port: ${SERVER_PORT:8084}
+
+spring:
+  application:
+    name: maintenance-service
+  rabbitmq:
+    publisher-confirm-type: correlated
+    template:
+      mandatory: true
+  config:
+    import:
+      - optional:file:.env.local[.properties]
+      - optional:file:services/maintenance-service/.env.local[.properties]
+
+  data:
+    mongodb:
+      uri: ${MONGODB_URI:mongodb://localhost:27017/maintenance_db}
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER:http://localhost:8081/realms/car-platform}
+          audiences: car-platform-maintenance-service
+
+  cloud:
+    inetutils:
+      preferred-networks:
+        - '^192\.168\.0\.\d+$'
+    openfeign:
+      circuitbreaker:
+        enabled: true
+      client:
+        config:
+          vehicle-catalogue-service:
+            # Empty means Eureka/LoadBalancer discovery. Local development can
+            # set VEHICLE_CATALOGUE_SERVICE_URL=http://localhost:8083.
+            url: ${VEHICLE_CATALOGUE_SERVICE_URL:}
+            connect-timeout: 1000
+            read-timeout: 2000
+
+eureka:
+  client:
+    register-with-eureka: true
+    fetch-registry: true
+    service-url:
+      defaultZone: ${EUREKA_SERVER_URL:http://192.168.0.152:8761/eureka/}
+  instance:
+    prefer-ip-address: true
+    ip-address: ${EUREKA_INSTANCE_IP:192.168.0.151}
+    hostname: ${EUREKA_INSTANCE_HOSTNAME:192.168.0.151}
+
+management:
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+  health:
+    rabbit:
+      enabled: ${MAINTENANCE_EVENTS_ENABLED:false}
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+maintenance:
+  auth:
+    mode: ${MAINTENANCE_AUTH_MODE:jwt}
+  events:
+    enabled: ${MAINTENANCE_EVENTS_ENABLED:false}
+    exchange: ${MAINTENANCE_EVENTS_EXCHANGE:bmw.events}
+    routing-key: ${MAINTENANCE_EVENTS_ROUTING_KEY:maintenance.completed}
+    retry-delay: ${MAINTENANCE_EVENTS_RETRY_DELAY:5000}
+
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 3

@@ -392,7 +392,7 @@ export function ProfilePage() {
                     </Badge>
                   </div>
                   <div className="font-medium text-foreground">
-                    {item.vehicleModel} · {formatEnumLabel(item.maintenanceType)}
+                    {item.vehicleModel} · {item.maintenanceType ? formatEnumLabel(item.maintenanceType) : 'Maintenance'}
                   </div>
                   <p className="break-words text-muted-foreground">{item.description}</p>
                   {item.technicianReport && <p className="break-words">{item.technicianReport}</p>}

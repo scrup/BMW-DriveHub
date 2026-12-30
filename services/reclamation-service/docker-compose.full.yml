@@ -1,0 +1,79 @@
+services:
+  rabbitmq:
+    image: rabbitmq:4-management
+    container_name: drivehub-rabbitmq
+    restart: unless-stopped
+    env_file:
+      - .env.docker
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  mongo:
+    image: mongo:7
+    container_name: reclamation-mongo
+    restart: unless-stopped
+    ports:
+      - "${MONGODB_BIND_ADDRESS:-127.0.0.1}:27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  reclamation-service:
+    build: .
+    container_name: reclamation-service
+    restart: unless-stopped
+    env_file:
+      - .env.docker
+    depends_on:
+      mongo:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3005
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000,http://localhost:3001}
+      MONGODB_URI: mongodb://mongo:27017/reclamations
+      JWT_SECRET: ${JWT_SECRET:-change-me-super-secret-key-at-least-32-chars}
+      KEYCLOAK_ISSUER: ${KEYCLOAK_ISSUER:-http://localhost:8081/realms/car-platform}
+      KEYCLOAK_JWKS_URL: ${KEYCLOAK_JWKS_URL:-http://host.docker.internal:8081/realms/car-platform/protocol/openid-connect/certs}
+      KEYCLOAK_AUDIENCE: ${KEYCLOAK_AUDIENCE:-car-platform-gateway}
+      AUTH_PROXY_SECRET: ${AUTH_PROXY_SECRET:-}
+      UPLOAD_DIR: /app/uploads
+      MAX_FILE_SIZE_MB: ${MAX_FILE_SIZE_MB:-5}
+      ALLOWED_MIME_TYPES: ${ALLOWED_MIME_TYPES:-image/jpeg,image/png,image/webp,application/pdf,text/plain}
+      MAX_SUIVIS_PER_RECLAMATION: ${MAX_SUIVIS_PER_RECLAMATION:-100}
+      MAX_PIECES_JOINTES_PER_RECLAMATION: ${MAX_PIECES_JOINTES_PER_RECLAMATION:-10}
+      SERVICE_NAME: RECLAMATION-SERVICE
+      EUREKA_ENABLED: ${EUREKA_ENABLED:-true}
+      EUREKA_URL: ${EUREKA_URL:-http://100.102.13.71:8761/eureka/}
+      EUREKA_INSTANCE_IP: ${TAILSCALE_IP:-}
+    volumes:
+      - ./uploads:/app/uploads
+    ports:
+      - "${TAILSCALE_IP:-127.0.0.1}:3005:3005"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3005/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  mongo_data:
+  rabbitmq_data:

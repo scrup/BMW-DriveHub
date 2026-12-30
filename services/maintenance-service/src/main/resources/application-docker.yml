@@ -1,0 +1,18 @@
+server:
+  address: 0.0.0.0
+  port: ${SERVER_PORT:8084}
+
+spring:
+  cloud:
+    openfeign:
+      client:
+        config:
+          vehicle-catalogue-service:
+            url: ${VEHICLE_CATALOGUE_SERVICE_URL:http://host.docker.internal:8083}
+
+eureka:
+  client:
+    enabled: false
+    register-with-eureka: false
+    fetch-registry: false
+

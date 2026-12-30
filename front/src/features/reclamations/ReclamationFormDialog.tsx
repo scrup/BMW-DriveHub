@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent } from 'react';
+import { useEffect, useState, type ChangeEvent } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Paperclip, X } from 'lucide-react';
@@ -31,6 +31,8 @@ interface ReclamationFormDialogProps {
     attachments: Omit<ReclamationAttachment, 'id'>[]
   ) => Promise<void>;
   isSubmitting: boolean;
+  initialValues?: Partial<ReclamationFormValues>;
+  mode?: 'create' | 'edit';
 }
 
 export function ReclamationFormDialog({
@@ -38,6 +40,8 @@ export function ReclamationFormDialog({
   onOpenChange,
   onSubmitClaim,
   isSubmitting,
+  initialValues,
+  mode = 'create',
 }: ReclamationFormDialogProps) {
   const [attachments, setAttachments] = useState<Omit<ReclamationAttachment, 'id'>[]>([]);
 
@@ -55,6 +59,15 @@ export function ReclamationFormDialog({
       description: '',
     },
   });
+
+  useEffect(() => {
+    if (open) reset({
+      subject: initialValues?.subject ?? '',
+      category: initialValues?.category ?? ReclamationCategory.VEHICLE_DELIVERY,
+      relatedOrderCode: initialValues?.relatedOrderCode ?? '',
+      description: initialValues?.description ?? '',
+    });
+  }, [initialValues, open, reset]);
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
@@ -77,7 +90,7 @@ export function ReclamationFormDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>Submit Claim / Reclamation</DialogTitle>
+          <DialogTitle>{mode === 'edit' ? 'Edit support ticket' : 'Submit Claim / Reclamation'}</DialogTitle>
           <DialogDescription>
             Open a tracked support ticket with supporting documents via the Reclamation
             Microservice.
@@ -85,7 +98,13 @@ export function ReclamationFormDialog({
         </DialogHeader>
 
         <form onSubmit={handleSubmit(handleValid)} className="space-y-4">
-          <FormField id="clm-subj" label="Subject" required error={errors.subject?.message}>
+          <FormField
+            id="clm-subj"
+            label="Subject"
+            required
+            hint="Minimum 4 characters."
+            error={errors.subject?.message}
+          >
             <Input
               id="clm-subj"
               placeholder="e.g., Delivery schedule adjustment or invoice query"
@@ -113,12 +132,24 @@ export function ReclamationFormDialog({
             </FormField>
           </div>
 
-          <FormField id="clm-desc" label="Description" required error={errors.description?.message}>
+          <FormField
+            id="clm-desc"
+            label="Description"
+            required
+            hint="Minimum 12 characters. Press Enter to submit (Shift+Enter for new line)."
+            error={errors.description?.message}
+          >
             <textarea
               id="clm-desc"
               rows={4}
               placeholder="Explain the issue or request clearly..."
               {...register('description')}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  e.currentTarget.form?.requestSubmit();
+                }
+              }}
               className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1C69D4]"
             />
           </FormField>
@@ -170,7 +201,7 @@ export function ReclamationFormDialog({
               Cancel
             </Button>
             <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? 'Submitting...' : 'Submit Reclamation'}
+            {isSubmitting ? 'Saving...' : mode === 'edit' ? 'Save changes' : 'Submit Reclamation'}
             </Button>
           </div>
         </form>

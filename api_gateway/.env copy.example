@@ -18,5 +18,11 @@ MAINTENANCE_AUTH_MODE=jwt
 MAINTENANCE_PROXY_SECRET=
 RESERVATION_PROXY_SECRET=
 USER_MANAGEMENT_SERVICE_URL=http://127.0.0.1:8082
+EVENT_SERVICE_URL=http://127.0.0.1:8084
+# Optional external Eureka registry. Takes precedence over EVENT_SERVICE_URL when set.
+# EUREKA_URL=http://registry.example:8761/eureka/
+EVENT_TIME_ZONE=Africa/Tunis
+# Optional. Keep this key on the gateway, outside frontend environment files.
+OPENWEATHER_API_KEY=
 # Generate a private value with: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 AUTH_PROXY_SECRET=replace-with-a-random-64-character-hex-value

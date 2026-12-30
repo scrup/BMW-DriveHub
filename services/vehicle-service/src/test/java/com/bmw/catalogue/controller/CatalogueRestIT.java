@@ -10,6 +10,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 import java.util.List;
 import java.util.Map;
@@ -18,6 +19,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest(properties = {
@@ -35,6 +37,7 @@ class CatalogueRestIT {
     @Autowired ObjectMapper json;
 
     private JsonNode send(MockHttpServletRequestBuilder request, Object body, int code) throws Exception {
+        request.with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN")));
         if (body != null) request.contentType(APPLICATION_JSON).content(json.writeValueAsBytes(body));
         var response = mvc.perform(request).andExpect(status().is(code)).andReturn().getResponse();
         if (code == 204) assertThat(response.getContentAsByteArray()).isEmpty();

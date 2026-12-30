@@ -1,6 +1,7 @@
 export enum UserRole {
   ADMIN = 'ADMIN',
   CUSTOMER = 'CUSTOMER',
+  TECHNICIEN = 'TECHNICIEN',
 }
 
 export interface AuthUser {

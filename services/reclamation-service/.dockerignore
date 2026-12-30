@@ -1,0 +1,9 @@
+node_modules
+.env
+.env.*
+.git
+coverage
+tests
+uploads/*
+!uploads/.gitkeep
+*.log

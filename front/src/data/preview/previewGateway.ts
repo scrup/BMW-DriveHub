@@ -17,9 +17,17 @@ import {
 } from '@/src/types/event';
 import {
   MaintenanceStatus,
+  MaintenanceType,
   type MaintenanceAction,
+  type MaintenanceFilterParams,
   type MaintenancePayload,
   type MaintenanceRecord,
+  MaintenancePriority as RequestPriority,
+  MaintenanceRequestStatus,
+  MaintenanceRequestType,
+  type MaintenanceRequestPayload,
+  type MaintenanceRequestRecord,
+  type MaintenanceUpdatePayload,
 } from '@/src/types/maintenance';
 import {
   ReclamationStatus,
@@ -507,6 +515,18 @@ export const previewGateway = {
     return created;
   },
 
+  updateReclamation(id: string, payload: { subject: string; description: string }): Reclamation {
+    const existing = reclamationsState.find((r) => r.id === id);
+    if (!existing) throw new Error('Reclamation ticket not found.');
+    const updated = { ...existing, ...payload, updatedAt: new Date().toISOString() };
+    reclamationsState = reclamationsState.map((r) => (r.id === id ? updated : r));
+    return updated;
+  },
+
+  deleteReclamation(id: string): void {
+    reclamationsState = reclamationsState.filter((r) => r.id !== id);
+  },
+
   replyToReclamation(
     id: string,
     authorName: string,
@@ -527,6 +547,7 @@ export const previewGateway = {
         {
           id: `rep-${Date.now()}`,
           authorName,
+          auteurId: authorRole === 'ADMIN' ? 'usr-admin-01' : 'usr-cust-01',
           authorRole,
           message,
           createdAt: now,
@@ -538,6 +559,38 @@ export const previewGateway = {
     return updated;
   },
 
+  updateReclamationReply(ticketId: string, replyId: string, message: string): void {
+    const existing = reclamationsState.find((r) => r.id === ticketId);
+    if (!existing) throw new Error('Reclamation ticket not found.');
+    if (!existing.replies.some((reply) => reply.id === replyId)) {
+      throw new Error('Reclamation message not found.');
+    }
+    const updated = {
+      ...existing,
+      replies: existing.replies.map((reply) =>
+        reply.id === replyId ? { ...reply, message } : reply
+      ),
+      updatedAt: new Date().toISOString(),
+    };
+    reclamationsState = reclamationsState.map((r) => r.id === ticketId ? updated : r);
+  },
+
+  deleteReclamationReply(ticketId: string, replyId: string): void {
+    const existing = reclamationsState.find((r) => r.id === ticketId);
+    if (!existing) throw new Error('Reclamation ticket not found.');
+    if (!existing.replies.some((reply) => reply.id === replyId)) {
+      throw new Error('Reclamation message not found.');
+    }
+    reclamationsState = reclamationsState.map((r) =>
+      r.id === ticketId
+        ? {
+            ...r,
+            replies: r.replies.filter((reply) => reply.id !== replyId),
+            updatedAt: new Date().toISOString(),
+          }
+        : r
+    );
+  },
   updateReclamationStatus(id: string, status: ReclamationStatus): Reclamation {
     const existing = reclamationsState.find((r) => r.id === id);
     if (!existing) throw new Error('Reclamation ticket not found.');
@@ -569,13 +622,46 @@ export const previewGateway = {
   },
 
   // 6. Maintenance Service
-  listMaintenance(clientId?: string): MaintenanceRecord[] {
-    return maintenanceState.filter(row => !clientId || row.clientId === clientId);
+  listMaintenance(
+    params: MaintenanceFilterParams = {}
+  ): PaginatedResponse<MaintenanceRecord> {
+    let result = [...maintenanceState];
+    if (params.userId) {
+      result = result.filter((m) => m.userId === params.userId);
+    }
+    if (params.search) {
+      const q = params.search.toLowerCase();
+      result = result.filter(
+        (m) =>
+          (m.workOrderCode ?? '').toLowerCase().includes(q) ||
+          (m.vehicleModel ?? '').toLowerCase().includes(q) ||
+          (m.technicianName ?? '').toLowerCase().includes(q)
+      );
+    }
+    if (params.status && params.status !== 'ALL') {
+      result = result.filter((m) => m.status === params.status);
+    }
+    if (params.type && params.type !== 'ALL') {
+      result = result.filter((m) => m.type === params.type);
+    }
+    return paginate(result, params.page ?? 1, params.pageSize ?? 10);
   },
 
   createMaintenance(payload: MaintenancePayload): MaintenanceRecord {
-    const created = {
-      ...payload, id: 'mnt-' + Date.now(), status: MaintenanceStatus.PENDING,
+    const vehicle = vehiclesState.find((v) => v.id === payload.vehicleId);
+    const user = payload.userId
+      ? usersState.find((u) => u.id === payload.userId)
+      : undefined;
+    const totalCost = Math.max(0, (payload.laborCost ?? 0) + (payload.partsCost ?? 0));
+    const created: MaintenanceRecord = {
+      ...payload,
+      id: `mnt-${Date.now()}`,
+      status: payload.status ?? MaintenanceStatus.PENDING,
+      workOrderCode: `WO-BMW-${Math.floor(4500 + Math.random() * 500)}`,
+      customerName: user ? `${user.firstName} ${user.lastName}` : 'Showroom Fleet',
+      vehicleModel: vehicle?.model ?? 'BMW Vehicle',
+      vin: vehicle?.vin ?? 'WBA00000000000000',
+      totalCost,
       createdAt: new Date().toISOString(),
     };
     maintenanceState = [created, ...maintenanceState];
@@ -583,15 +669,214 @@ export const previewGateway = {
   },
 
   changeMaintenance(id: string, change: MaintenanceAction): MaintenanceRecord {
-    const record = maintenanceState.find(row => row.id === id);
+    const record = maintenanceState.find((item) => item.id === id);
     if (!record) throw new Error('Maintenance record not found.');
     const status = {
-      assign: record.status, schedule: MaintenanceStatus.SCHEDULED,
-      start: MaintenanceStatus.IN_PROGRESS, complete: MaintenanceStatus.COMPLETED,
+      assign: record.status,
+      schedule: MaintenanceStatus.SCHEDULED,
+      start: MaintenanceStatus.IN_PROGRESS,
+      complete: MaintenanceStatus.COMPLETED,
       cancel: MaintenanceStatus.CANCELLED,
     }[change.action];
-    const updated = { ...record, ...change.body, status };
-    maintenanceState = maintenanceState.map(row => row.id === id ? updated : row);
+    const updated: MaintenanceRecord = {
+      ...record,
+      ...change.body,
+      status,
+    };
+    maintenanceState = maintenanceState.map((item) => item.id === id ? updated : item);
     return updated;
+  },
+
+  updateMaintenanceStatus(
+    id: string,
+    status: MaintenanceStatus
+  ): MaintenanceRecord {
+    const existing = maintenanceState.find((m) => m.id === id);
+    if (!existing) throw new Error('Maintenance record not found.');
+    const updated: MaintenanceRecord = {
+      ...existing,
+      status,
+      completedDate:
+        status === MaintenanceStatus.COMPLETED
+          ? new Date().toISOString().split('T')[0]
+          : existing.completedDate,
+    };
+    maintenanceState = maintenanceState.map((m) => (m.id === id ? updated : m));
+    return updated;
+  },
+
+  listMaintenanceRequests(clientId?: string): MaintenanceRequestRecord[] {
+    return maintenanceState
+      .filter((record) => !clientId || record.userId === clientId)
+      .map(record => ({
+        id: record.id,
+        vehicleId: record.vehicleId,
+        clientId: record.userId ?? '',
+        description: record.interventionSummary ?? record.description ?? '',
+        maintenanceType: record.type === MaintenanceType.SERVICE_APPOINTMENT
+          ? MaintenanceRequestType.PREVENTIVE
+          : record.type === MaintenanceType.REPAIR_INTERVENTION || record.type === MaintenanceType.BRAKE_INTERVENTION
+            ? MaintenanceRequestType.CORRECTIVE
+            : record.type === MaintenanceType.BATTERY_DIAGNOSTICS
+              ? MaintenanceRequestType.INSPECTION
+              : MaintenanceRequestType.OTHER,
+        priority: record.requestPriority ?? ((record.totalCost ?? 0) >= 800 ? RequestPriority.HIGH : RequestPriority.MEDIUM),
+        status: record.status === MaintenanceStatus.COMPLETED
+          ? MaintenanceRequestStatus.COMPLETED
+          : record.status === MaintenanceStatus.IN_PROGRESS
+            ? MaintenanceRequestStatus.IN_PROGRESS
+            : record.status === MaintenanceStatus.CANCELLED
+              ? MaintenanceRequestStatus.CANCELLED
+              : record.status === MaintenanceStatus.SCHEDULED
+                ? MaintenanceRequestStatus.SCHEDULED
+                : MaintenanceRequestStatus.PENDING,
+        technicianId: record.technicianName || null,
+        scheduledDate: record.status === MaintenanceStatus.PENDING
+          ? null
+          : record.scheduledDate ? new Date(record.scheduledDate).toISOString() : null,
+        completionDate: record.completedDate ? new Date(record.completedDate).toISOString() : null,
+        cost: record.totalCost ?? record.cost ?? 0,
+        technicianReport: null,
+        createdAt: record.createdAt,
+        updatedAt: record.createdAt,
+      }));
+  },
+
+  createMaintenanceRequest(payload: MaintenanceRequestPayload, clientId: string): MaintenanceRecord {
+    const type = payload.maintenanceType === MaintenanceRequestType.PREVENTIVE
+      ? MaintenanceType.SERVICE_APPOINTMENT
+      : payload.maintenanceType === MaintenanceRequestType.CORRECTIVE
+        ? MaintenanceType.REPAIR_INTERVENTION
+        : payload.maintenanceType === MaintenanceRequestType.INSPECTION
+          ? MaintenanceType.BATTERY_DIAGNOSTICS
+          : MaintenanceType.SOFTWARE_UPDATE;
+    const created = this.createMaintenance({
+      userId: payload.clientId ?? clientId,
+      vehicleId: payload.vehicleId,
+      type,
+      status: MaintenanceStatus.PENDING,
+      scheduledDate: new Date().toISOString().slice(0, 10),
+      technicianName: 'Pending assignment',
+      serviceBay: 'Pending confirmation',
+      laborCost: 0,
+      partsCost: 0,
+      interventionSummary: payload.description,
+    });
+    const createdWithPriority = { ...created, requestPriority: payload.priority };
+    maintenanceState = maintenanceState.map(record => record.id === created.id ? createdWithPriority : record);
+    return createdWithPriority;
+  },
+
+  updateMaintenanceRequest(id: string, payload: MaintenanceUpdatePayload): MaintenanceRecord {
+    const existing = maintenanceState.find(record => record.id === id);
+    if (!existing) throw new Error('Maintenance request not found.');
+    if (existing.status !== MaintenanceStatus.PENDING) {
+      throw new Error('Only pending maintenance requests can be updated.');
+    }
+    const vehicle = vehiclesState.find(item => item.id === payload.vehicleId);
+    const type = payload.maintenanceType === MaintenanceRequestType.PREVENTIVE
+      ? MaintenanceType.SERVICE_APPOINTMENT
+      : payload.maintenanceType === MaintenanceRequestType.CORRECTIVE
+        ? MaintenanceType.REPAIR_INTERVENTION
+        : payload.maintenanceType === MaintenanceRequestType.INSPECTION
+          ? MaintenanceType.BATTERY_DIAGNOSTICS
+          : MaintenanceType.SOFTWARE_UPDATE;
+    const updated = {
+      ...existing,
+      vehicleId: payload.vehicleId,
+      vehicleModel: vehicle?.model ?? existing.vehicleModel,
+      vin: vehicle?.vin ?? existing.vin,
+      type,
+      requestPriority: payload.priority,
+      interventionSummary: payload.description,
+    };
+    maintenanceState = maintenanceState.map(record => record.id === id ? updated : record);
+    return updated;
+  },
+
+  deleteMaintenanceRequest(id: string): void {
+    const existing = maintenanceState.find(record => record.id === id);
+    if (!existing) throw new Error('Maintenance request not found.');
+    if (existing.status !== MaintenanceStatus.PENDING) {
+      throw new Error('Only pending maintenance requests can be deleted.');
+    }
+    maintenanceState = maintenanceState.filter(record => record.id !== id);
+  },
+
+  cancelMaintenanceRequest(id: string): MaintenanceRequestRecord {
+    const record = maintenanceState.find(item => item.id === id);
+    if (!record) throw new Error('Maintenance request not found.');
+    if (record.status !== MaintenanceStatus.PENDING && record.status !== MaintenanceStatus.SCHEDULED) {
+      throw new Error('Only pending or scheduled maintenance requests can be cancelled.');
+    }
+    this.updateMaintenanceStatus(id, MaintenanceStatus.CANCELLED);
+    const mapped = this.listMaintenanceRequests(record.userId)
+      .find(item => item.id === id);
+    if (!mapped) throw new Error('Cancelled maintenance request could not be found.');
+    return mapped;
+  },
+
+  assignMaintenanceTechnician(id: string, technicianId: string): MaintenanceRequestRecord {
+    const existing = maintenanceState.find(item => item.id === id);
+    if (!existing) throw new Error('Maintenance request not found.');
+    if (existing.status !== MaintenanceStatus.PENDING) {
+      throw new Error('A technician can only be assigned to a pending request.');
+    }
+    maintenanceState = maintenanceState.map(item =>
+      item.id === id ? { ...item, technicianName: technicianId } : item
+    );
+    const updated = this.listMaintenanceRequests(existing.userId).find(item => item.id === id);
+    if (!updated) throw new Error('Assigned maintenance request could not be found.');
+    return updated;
+  },
+
+  scheduleMaintenanceRequest(id: string, scheduledDate: string): MaintenanceRequestRecord {
+    const existing = maintenanceState.find(item => item.id === id);
+    if (!existing) throw new Error('Maintenance request not found.');
+    if (existing.status !== MaintenanceStatus.PENDING || !(existing.technicianName ?? '').trim()) {
+      throw new Error('Assign a technician to a pending request before scheduling it.');
+    }
+    const updated = {
+      ...existing,
+      status: MaintenanceStatus.SCHEDULED,
+      scheduledDate: new Date(scheduledDate).toISOString().slice(0, 10),
+    };
+    maintenanceState = maintenanceState.map(item => item.id === id ? updated : item);
+    const mapped = this.listMaintenanceRequests(existing.userId).find(item => item.id === id);
+    if (!mapped) throw new Error('Scheduled maintenance request could not be found.');
+    return mapped;
+  },
+
+  startMaintenanceRequest(id: string): MaintenanceRequestRecord {
+    const existing = maintenanceState.find(item => item.id === id);
+    if (!existing) throw new Error('Maintenance request not found.');
+    if (existing.status !== MaintenanceStatus.SCHEDULED) {
+      throw new Error('Only scheduled maintenance requests can be started.');
+    }
+    this.updateMaintenanceStatus(id, MaintenanceStatus.IN_PROGRESS);
+    const updated = this.listMaintenanceRequests(existing.userId).find(item => item.id === id);
+    if (!updated) throw new Error('Started maintenance request could not be found.');
+    return updated;
+  },
+
+  completeMaintenanceRequest(id: string, cost: number, technicianReport: string): MaintenanceRequestRecord {
+    const existing = maintenanceState.find(item => item.id === id);
+    if (!existing) throw new Error('Maintenance request not found.');
+    if (existing.status !== MaintenanceStatus.IN_PROGRESS) {
+      throw new Error('Only in-progress maintenance requests can be completed.');
+    }
+    const updated = {
+      ...existing,
+      status: MaintenanceStatus.COMPLETED,
+      completedDate: new Date().toISOString().slice(0, 10),
+      laborCost: cost,
+      partsCost: 0,
+      totalCost: cost,
+      interventionSummary: `${existing.interventionSummary}\n\n${technicianReport}`,
+    };
+    maintenanceState = maintenanceState.map(item => item.id === id ? updated : item);
+    const mapped = this.listMaintenanceRequests(existing.userId).find(item => item.id === id);
+    if (!mapped) throw new Error('Completed maintenance request could not be found.');
+    return mapped;
   },
 };

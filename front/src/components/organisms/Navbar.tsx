@@ -5,12 +5,14 @@ import { useAuth } from '@/src/app/providers/AuthProvider';
 import { BmwLogo } from '@/src/components/atoms/BmwLogo';
 import { Button } from '@/src/components/atoms/Button';
 import { NotificationBell } from '@/src/components/organisms/NotificationBell';
+import { NotificationBell as EventNotificationBell } from '@/src/features/events/NotificationBell';
 import { cn } from '@/src/utils/cn';
 
 const NAV_LINKS = [
   { to: '/vehicles', label: 'Vehicles', end: false },
   { to: '/events', label: 'Events', end: false },
   { to: '/reservations', label: 'Orders', end: false },
+  { to: '/maintenance', label: 'Maintenance', end: false },
   { to: '/claims', label: 'Support', end: false },
   { to: '/profile', label: 'Garage', end: false },
 ];
@@ -70,6 +72,7 @@ export function Navbar() {
         </nav>
 
         <div className="flex items-center gap-3 shrink-0">
+          <EventNotificationBell />
           {isAuthenticated && !isAdmin && user ? (
             <NotificationBell userId={user.id} />
           ) : null}

@@ -32,6 +32,7 @@ export function useVehicles(params: VehicleFilterParams = {}) {
   return useQuery({
     staleTime: 0,
     refetchOnWindowFocus: true,
+    refetchInterval: 30_000,
     queryKey: VEHICLE_QUERY_KEYS.list(params),
     queryFn: () => vehicleService.list(params),
   });

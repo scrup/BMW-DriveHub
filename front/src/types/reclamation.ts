@@ -22,6 +22,7 @@ export interface ReclamationAttachment {
 export interface ReclamationReply {
   id: string;
   authorName: string;
+  auteurId?: string;
   authorRole: 'ADMIN' | 'CUSTOMER';
   message: string;
   createdAt: string;

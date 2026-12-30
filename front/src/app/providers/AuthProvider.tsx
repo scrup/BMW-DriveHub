@@ -42,6 +42,10 @@ const PREVIEW_PROFILES: Record<UserRole, AuthUser> = {
     id: 'usr-admin-01', email: 'admin@bmw-platform.example', firstName: 'Marcus',
     lastName: 'Vogt', role: UserRole.ADMIN, lastLoginAt: new Date().toISOString(),
   },
+  [UserRole.TECHNICIEN]: {
+    id: 'usr-tech-01', email: 'technician@bmw-platform.example', firstName: 'Eva',
+    lastName: 'Fischer', role: UserRole.TECHNICIEN, lastLoginAt: new Date().toISOString(),
+  },
 };
 
 function userFromToken(token: CarPlatformToken): AuthUser | null {

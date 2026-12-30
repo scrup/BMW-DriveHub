@@ -1,0 +1,46 @@
+name: Reclamation service
+
+on:
+  push:
+    paths:
+      - "services/reclamation-service/**"
+      - "api_gateway/**"
+      - "shared/contracts/events/reclamation-event-v1.schema.json"
+      - ".github/workflows/reclamation-service.yml"
+  pull_request:
+    paths:
+      - "services/reclamation-service/**"
+      - "api_gateway/**"
+      - "shared/contracts/events/reclamation-event-v1.schema.json"
+      - ".github/workflows/reclamation-service.yml"
+
+jobs:
+  reclamation-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/reclamation-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: services/reclamation-service/package-lock.json
+      - run: npm ci
+      - run: npm test
+
+  gateway-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api_gateway
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: api_gateway/package-lock.json
+      - run: npm ci
+      - run: npm test
