@@ -21,6 +21,7 @@ import { UserManagementPage } from '@/src/pages/back-office/UserManagementPage';
 import { VehicleManagementPage } from '@/src/pages/back-office/VehicleManagementPage';
 import { EventsPage } from '@/src/pages/front-office/EventsPage';
 import { HomePage } from '@/src/pages/front-office/HomePage';
+import { MaintenancePage } from '@/src/pages/front-office/MaintenancePage';
 import { ProfilePage } from '@/src/pages/front-office/ProfilePage';
 import { ReclamationsPage } from '@/src/pages/front-office/ReclamationsPage';
 import { ReservationsPage } from '@/src/pages/front-office/ReservationsPage';
@@ -43,6 +44,14 @@ export function AppRouter() {
             element={
               <ProtectedRoute allowedRoles={[UserRole.CUSTOMER, UserRole.ADMIN]}>
                 <ReservationsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/maintenance"
+            element={
+              <ProtectedRoute allowedRoles={[UserRole.CUSTOMER, UserRole.ADMIN, UserRole.TECHNICIEN]}>
+                <MaintenancePage />
               </ProtectedRoute>
             }
           />

@@ -4,7 +4,7 @@ const rawPreviewFlag = import.meta.env.VITE_USE_PREVIEW_DATA;
 export const API_GATEWAY_BASE_URL: string =
   typeof rawGatewayUrl === 'string' && rawGatewayUrl.trim().length > 0
     ? rawGatewayUrl.trim().replace(/\/+$/, '')
-    : 'http://localhost:8080';
+    : 'http://127.0.0.1:8085';
 
 /**
  * Preview mode is enabled strictly for local/sandbox UI previews when

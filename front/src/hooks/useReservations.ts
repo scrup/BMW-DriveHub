@@ -14,10 +14,12 @@ export const RESERVATION_QUERY_KEYS = {
   analytics: ['reservations-orders', 'analytics'] as const,
 };
 
-export function useReservationsOrders(params: ReservationOrderFilterParams = {}) {
+export function useReservationsOrders(params: ReservationOrderFilterParams = {}, enabled = true) {
   return useQuery({
     queryKey: RESERVATION_QUERY_KEYS.list(params),
     queryFn: () => reservationService.list(params),
+    enabled,
+    retry: false,
   });
 }
 

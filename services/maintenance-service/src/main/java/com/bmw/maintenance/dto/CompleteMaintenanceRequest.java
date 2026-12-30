@@ -1,6 +1,7 @@
 package com.bmw.maintenance.dto;
 
 import java.math.BigDecimal;
+import jakarta.validation.Valid;
 
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
@@ -13,7 +14,11 @@ public record CompleteMaintenanceRequest(
         BigDecimal cost,
 
         @NotBlank
-        @Size(max = 2000)
-        String technicianReport
+        @Size(min = 10, max = 2000)
+        String technicianReport,
+        @Valid TechnicianWorkReport workReport
 ) {
+    public CompleteMaintenanceRequest(BigDecimal cost, String technicianReport) {
+        this(cost, technicianReport, null);
+    }
 }

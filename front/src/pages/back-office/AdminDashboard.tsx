@@ -18,7 +18,6 @@ import {
   useMonthlyOrderAnalytics,
   useReservationsOrders,
 } from '@/src/hooks/useReservations';
-import { useUsers } from '@/src/hooks/useUsers';
 import { useVehicles, useStockTotals } from '@/src/hooks/useVehicles';
 import { MaintenanceStatus } from '@/src/types/maintenance';
 import { ReclamationStatus } from '@/src/types/reclamation';
@@ -26,7 +25,6 @@ import { PaymentStatus } from '@/src/types/reservation';
 import { formatCurrency, formatDate, formatEnumLabel } from '@/src/utils/formatters';
 
 export function AdminDashboard() {
-  const { data: usersData } = useUsers({ page: 1, pageSize: 100 });
   const { data: vehiclesData } = useVehicles({ page: 1, pageSize: 1 });
   const { data: ordersData } = useReservationsOrders({ page: 1, pageSize: 100 });
   const { data: eventsData } = useEvents({ page: 1, pageSize: 100 });
@@ -85,8 +83,8 @@ export function AdminDashboard() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <StatCard
           label="User Service"
-          value={usersData?.total ?? 0}
-          detail="Registered profiles & garages"
+          value="—"
+          detail="Profile API not installed"
           icon={Users}
         />
         <StatCard

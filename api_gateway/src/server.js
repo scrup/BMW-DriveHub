@@ -5,7 +5,7 @@ import { createProxyMiddleware } from 'http-proxy-middleware';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 
 const config = {
-  port: Number(process.env.PORT ?? 8080),
+  port: Number(process.env.PORT ?? 8085),
   frontendOrigin: process.env.FRONTEND_ORIGIN ?? 'http://localhost:3000',
   issuer: process.env.KEYCLOAK_ISSUER ?? 'http://localhost:8081/realms/car-platform',
   jwksUrl: process.env.KEYCLOAK_JWKS_URL ?? 'http://localhost:8081/realms/car-platform/protocol/openid-connect/certs',
@@ -14,6 +14,7 @@ const config = {
   userManagementServiceUrl:
     process.env.USER_MANAGEMENT_SERVICE_URL ?? 'http://127.0.0.1:8082',
   vehicleServiceUrl: process.env.VEHICLE_SERVICE_URL ?? 'http://127.0.0.1:8083',
+  maintenanceServiceUrl: process.env.MAINTENANCE_SERVICE_URL ?? 'http://127.0.0.1:8084',
   proxySecret: process.env.AUTH_PROXY_SECRET,
 };
 
@@ -70,11 +71,23 @@ function addTrustedHeaders(proxyReq, req) {
   proxyReq.removeHeader('x-authenticated-role');
   proxyReq.removeHeader('x-internal-auth-secret');
   proxyReq.setHeader('x-authenticated-client-id', req.identity.clientId);
-  proxyReq.setHeader('x-authenticated-role', req.identity.roles.includes('ADMIN') ? 'ADMIN' : 'CUSTOMER');
+  proxyReq.setHeader(
+    'x-authenticated-role',
+    req.identity.roles.includes('ADMIN')
+      ? 'ADMIN'
+      : req.identity.roles.some(role => role.toUpperCase() === 'TECHNICIEN')
+        ? 'TECHNICIEN'
+        : 'CUSTOMER'
+  );
   proxyReq.setHeader('x-internal-auth-secret', config.proxySecret);
 }
 
-function createServiceProxy(target, unavailableMessage, forwardTrustedHeaders = true) {
+function createServiceProxy(
+  target,
+  unavailableMessage,
+  forwardTrustedHeaders = true,
+  stripAuthorization = false
+) {
   const proxyEvents = {
     error: (_error, _req, res) => {
       if (!res.headersSent) res.writeHead(502, { 'Content-Type': 'application/json' });
@@ -82,7 +95,12 @@ function createServiceProxy(target, unavailableMessage, forwardTrustedHeaders = 
     },
   };
   if (forwardTrustedHeaders) {
-    proxyEvents.proxyReq = addTrustedHeaders;
+    proxyEvents.proxyReq = (proxyReq, req) => {
+      addTrustedHeaders(proxyReq, req);
+      if (stripAuthorization) proxyReq.removeHeader('authorization');
+    };
+  } else if (stripAuthorization) {
+    proxyEvents.proxyReq = proxyReq => proxyReq.removeHeader('authorization');
   }
 
   return createProxyMiddleware({
@@ -102,10 +120,22 @@ const userManagementProxy = createServiceProxy(
 );
 
 const vehicleProxy = createServiceProxy(config.vehicleServiceUrl, 'Vehicle catalogue is unavailable', false);
+const publicVehicleProxy = createServiceProxy(
+  config.vehicleServiceUrl,
+  'Vehicle catalogue is unavailable',
+  false,
+  true
+);
+const maintenanceProxy = createServiceProxy(
+  config.maintenanceServiceUrl,
+  'Maintenance service is unavailable',
+  true,
+  true
+);
 app.get(['/api/v1/vehicles', '/api/v1/vehicles/search', '/api/v1/vehicles/compare',
   '/api/v1/vehicles/:id', '/api/v1/categories', '/api/v1/dealerships',
-  '/api/v1/models/:modelId/stocks'], vehicleProxy);
-app.post('/api/v1/vehicles/compare', vehicleProxy);
+  '/api/v1/models/:modelId/stocks'], publicVehicleProxy);
+app.post('/api/v1/vehicles/compare', publicVehicleProxy);
 app.use(['vehicles', 'models', 'categories', 'dealerships', 'stocks', 'instances', 'transfers', 'characteristics']
   .map(resource => '/api/v1/' + resource), requireIdentity, requireAdmin, vehicleProxy);
 
@@ -115,6 +145,7 @@ app.use('/api/admin/offers', requireIdentity, requireAdmin, rustServiceProxy);
 app.get('/api/loyalty/tiers', requireIdentity, rustServiceProxy);
 app.put('/api/admin/loyalty/tiers', requireIdentity, requireAdmin, rustServiceProxy);
 app.use('/api/admin/users', requireIdentity, requireAdmin, userManagementProxy);
+app.use('/api/maintenance', requireIdentity, maintenanceProxy);
 app.post('/api/users/:clientId/onboarding', requireIdentity, rustServiceProxy);
 app.get('/api/users/:clientId/loyalty-account', requireIdentity, rustServiceProxy);
 app.delete('/api/users/:clientId/loyalty-account', requireIdentity, requireAdmin, rustServiceProxy);

@@ -15,6 +15,7 @@ public class MaintenanceMapper {
         return new MaintenanceResponse(
                 request.getId(),
                 request.getVehicleId(),
+                request.getVehicleModel(),
                 request.getClientId(),
                 request.getDescription(),
                 request.getMaintenanceType(),
@@ -25,6 +26,7 @@ public class MaintenanceMapper {
                 request.getCompletionDate(),
                 request.getCost(),
                 request.getTechnicianReport(),
+                request.getWorkReport(),
                 request.getCreatedAt(),
                 request.getUpdatedAt()
         );

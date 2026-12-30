@@ -10,7 +10,10 @@ export const maintenanceFormSchema = z.object({
   serviceBay: z.string().min(2, 'Specify service bay'),
   laborCost: z.number().min(0, 'Labor cost must be zero or greater'),
   partsCost: z.number().min(0, 'Parts cost must be zero or greater'),
-  interventionSummary: z.string().min(5, 'Describe planned intervention or repair'),
+  interventionSummary: z.string().trim()
+    .min(10, 'Enter at least 10 characters describing the issue or service needed')
+    .max(2000, 'Keep the description under 2,000 characters')
+    .refine(value => /\p{L}/u.test(value), 'Include a short description of the issue or service'),
 });
 
 export type MaintenanceFormValues = z.infer<typeof maintenanceFormSchema>;

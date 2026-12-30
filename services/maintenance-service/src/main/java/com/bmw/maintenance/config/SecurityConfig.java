@@ -5,6 +5,8 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
+import jakarta.servlet.DispatcherType;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.convert.converter.Converter;
@@ -16,11 +18,18 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 
 @Configuration
 @EnableMethodSecurity
 public class SecurityConfig {
+
+    private final MaintenanceAuthProperties authProperties;
+
+    public SecurityConfig(MaintenanceAuthProperties authProperties) {
+        this.authProperties = authProperties;
+    }
 
     @Bean
     public SecurityFilterChain securityFilterChain(
@@ -31,6 +40,7 @@ public class SecurityConfig {
             .sessionManagement(session -> session
                     .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
+                    .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                     .requestMatchers(
                             "/actuator/health",
                             "/swagger-ui.html",
@@ -43,6 +53,12 @@ public class SecurityConfig {
                     .jwt(jwt -> jwt
                             .jwtAuthenticationConverter(
                                     jwtAuthenticationConverter())));
+
+        if (authProperties.isProxyMode()) {
+            http.addFilterBefore(
+                    new InternalProxyAuthFilter(authProperties.getProxySecretDigest()),
+                    BearerTokenAuthenticationFilter.class);
+        }
 
         return http.build();
     }
@@ -82,7 +98,7 @@ public class SecurityConfig {
             return roles.stream()
                     .filter(String.class::isInstance)
                     .map(String.class::cast)
-                    .<GrantedAuthority>map(role -> new SimpleGrantedAuthority("ROLE_" + role))
+                    .<GrantedAuthority>map(role -> new SimpleGrantedAuthority("ROLE_" + role.toUpperCase(java.util.Locale.ROOT)))
                     .toList();
         }
     }

@@ -42,6 +42,10 @@ const PREVIEW_PROFILES: Record<UserRole, AuthUser> = {
     id: 'usr-admin-01', email: 'admin@bmw-platform.example', firstName: 'Marcus',
     lastName: 'Vogt', role: UserRole.ADMIN, lastLoginAt: new Date().toISOString(),
   },
+  [UserRole.TECHNICIEN]: {
+    id: 'usr-tech-01', email: 'technician@bmw-platform.example', firstName: 'Anja',
+    lastName: 'Becker', role: UserRole.TECHNICIEN, lastLoginAt: new Date().toISOString(),
+  },
 };
 
 function userFromToken(token: CarPlatformToken): AuthUser | null {
@@ -52,7 +56,11 @@ function userFromToken(token: CarPlatformToken): AuthUser | null {
     email: token.email ?? '',
     firstName: token.given_name ?? token.preferred_username ?? 'User',
     lastName: token.family_name ?? '',
-    role: roles.includes('ADMIN') ? UserRole.ADMIN : UserRole.CUSTOMER,
+    role: roles.includes('ADMIN')
+      ? UserRole.ADMIN
+      : roles.some(role => role.toUpperCase() === 'TECHNICIEN')
+        ? UserRole.TECHNICIEN
+        : UserRole.CUSTOMER,
     customerId: token.sub,
     lastLoginAt: new Date().toISOString(),
   };
@@ -79,7 +87,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    registerAuthInterceptors(() => accessTokenRef.current, clearSession);
+    registerAuthInterceptors(async () => {
+      if (!keycloak.authenticated) return null;
+      try {
+        await keycloak.updateToken(30);
+        accessTokenRef.current = keycloak.token ?? null;
+        return accessTokenRef.current;
+      } catch {
+        clearSession();
+        return null;
+      }
+    });
   }, [clearSession]);
 
   useEffect(() => {
@@ -88,12 +106,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void keycloak.init({ onLoad: 'check-sso', pkceMethod: 'S256', checkLoginIframe: false })
       .then(authenticated => {
         if (mounted && authenticated) {
-          syncKeycloakSession();
-          const clientId = keycloak.tokenParsed?.sub;
-          if (clientId) {
-            void httpClient.post(`/api/users/${encodeURIComponent(clientId)}/onboarding`)
-              .catch(error => console.error('Loyalty account onboarding failed', error));
-          }
+          // Re-issue the access token after Keycloak client scopes change so that
+          // newly configured service audiences are present in this browser session.
+          return keycloak.updateToken(-1).then(() => {
+            if (!mounted) return;
+            syncKeycloakSession();
+            const clientId = keycloak.tokenParsed?.sub;
+            if (clientId) {
+              void httpClient.post(`/api/users/${encodeURIComponent(clientId)}/onboarding`)
+                .catch(error => console.error('Loyalty account onboarding failed', error));
+            }
+          });
         }
       })
       .catch(error => {

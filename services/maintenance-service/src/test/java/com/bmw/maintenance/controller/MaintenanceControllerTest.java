@@ -1,26 +1,34 @@
 package com.bmw.maintenance.controller;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.never;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
 
+import com.bmw.maintenance.dto.MaintenanceCreateRequest;
 import com.bmw.maintenance.dto.MaintenanceResponse;
+import com.bmw.maintenance.entity.MaintenancePriority;
 import com.bmw.maintenance.entity.MaintenanceRequest;
+import com.bmw.maintenance.entity.MaintenanceType;
 import com.bmw.maintenance.mapper.MaintenanceMapper;
 import com.bmw.maintenance.service.MaintenanceService;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.TestingAuthenticationToken;
-import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
 @ExtendWith(MockitoExtension.class)
 class MaintenanceControllerTest {
@@ -35,44 +43,75 @@ class MaintenanceControllerTest {
         controller = new MaintenanceController(service, new MaintenanceMapper());
     }
 
-    @AfterEach
-    void clearSecurityContext() {
-        SecurityContextHolder.clearContext();
-    }
-
     @Test
     void adminFindAllReturnsAllRequests() {
-        when(service.findAll()).thenReturn(List.of(request("request-1")));
-        SecurityContextHolder.getContext().setAuthentication(
-                new TestingAuthenticationToken("admin", null, "ROLE_ADMIN"));
+        when(service.findAll()).thenReturn(List.of(request("request-1", "client-1")));
 
-        List<MaintenanceResponse> responses = controller.findAll(jwt("admin"));
+        List<MaintenanceResponse> responses = controller.findAll();
 
         assertEquals(List.of("request-1"),
                 responses.stream().map(MaintenanceResponse::id).toList());
         verify(service).findAll();
-        verify(service, never()).findByTechnician(anyString());
     }
 
     @Test
-    void technicianFindAllReturnsOnlyAssignedRequests() {
-        when(service.findByTechnician("technician-1"))
-                .thenReturn(List.of(request("assigned-request")));
-        SecurityContextHolder.getContext().setAuthentication(
-                new TestingAuthenticationToken(
-                        "technician-1", null, "ROLE_TECHNICIEN"));
+    void customerMyRequestsWorksWithJwtAndProxyPrincipals() {
+        when(service.findByClient("customer-sub"))
+                .thenReturn(List.of(request("request-1", "customer-sub")));
 
-        List<MaintenanceResponse> responses = controller.findAll(jwt("technician-1"));
+        Authentication jwtAuth = new JwtAuthenticationToken(
+                jwt("customer-sub"),
+                List.of(new SimpleGrantedAuthority("ROLE_CUSTOMER")));
+        Authentication proxyAuth = new UsernamePasswordAuthenticationToken(
+                "customer-sub",
+                null,
+                List.of(new SimpleGrantedAuthority("ROLE_CUSTOMER")));
 
-        assertEquals(List.of("assigned-request"),
-                responses.stream().map(MaintenanceResponse::id).toList());
-        verify(service).findByTechnician("technician-1");
-        verify(service, never()).findAll();
+        assertEquals("customer-sub", controller.findMyRequests(jwtAuth).get(0).clientId());
+        assertEquals("customer-sub", controller.findMyRequests(proxyAuth).get(0).clientId());
     }
 
-    private MaintenanceRequest request(String id) {
+    @Test
+    void customerCreateRejectsDifferentClientId() {
+        MaintenanceCreateRequest payload = new MaintenanceCreateRequest(
+                "11111111-1111-1111-1111-111111111111",
+                "Oil change",
+                MaintenanceType.PREVENTIVE,
+                MaintenancePriority.MEDIUM,
+                "other-client");
+        Authentication customer = new TestingAuthenticationToken(
+                "customer-sub", null, "ROLE_CUSTOMER");
+        customer.setAuthenticated(true);
+
+        assertThrows(AccessDeniedException.class, () -> controller.create(payload, customer));
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void adminCreateAllowsTargetClientId() {
+        MaintenanceCreateRequest payload = new MaintenanceCreateRequest(
+                "11111111-1111-1111-1111-111111111111",
+                "Brake check",
+                MaintenanceType.INSPECTION,
+                MaintenancePriority.HIGH,
+                "target-client");
+        Authentication admin = new UsernamePasswordAuthenticationToken(
+                "admin-sub",
+                null,
+                List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+        when(service.create(payload, "target-client"))
+                .thenReturn(request("req-2", "target-client"));
+
+        ResponseEntity<MaintenanceResponse> response = controller.create(payload, admin);
+
+        assertEquals(HttpStatus.CREATED, response.getStatusCode());
+        assertEquals("target-client", response.getBody().clientId());
+    }
+
+    private MaintenanceRequest request(String id, String clientId) {
         MaintenanceRequest request = new MaintenanceRequest();
         request.setId(id);
+        request.setClientId(clientId);
         return request;
     }
 

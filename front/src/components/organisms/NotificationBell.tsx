@@ -34,8 +34,8 @@ function wasUpdatedAfterCreation(createdAt: string, updatedAt: string): boolean 
 export function NotificationBell({ userId }: NotificationBellProps) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
-  const ordersQuery = useReservationsOrders({ userId, page: 1, pageSize: 20 });
-  const reclamationsQuery = useReclamations({ userId, page: 1, pageSize: 20 });
+  const ordersQuery = useReservationsOrders({ userId, page: 1, pageSize: 20 }, open && Boolean(userId));
+  const reclamationsQuery = useReclamations({ userId, page: 1, pageSize: 20 }, open && Boolean(userId));
   const notificationsQuery = useNotifications(userId);
   const markNotificationRead = useMarkNotificationRead();
 

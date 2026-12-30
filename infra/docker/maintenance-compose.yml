@@ -1,0 +1,54 @@
+services:
+  maintenance-mongodb:
+    image: mongo:8
+    container_name: bmw-maintenance-mongodb
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:?Set MONGO_ROOT_USERNAME in infra/docker/.env}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Set MONGO_ROOT_PASSWORD in infra/docker/.env}
+    volumes:
+      - maintenance-mongodb-data:/data/db
+    # Keep MongoDB on loopback. Do not publish it to the LAN or Tailscale.
+    ports:
+      - "127.0.0.1:27017:27017"
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  maintenance-service:
+    build:
+      context: ../..
+      dockerfile: services/maintenance-service/Dockerfile
+    container_name: bmw-maintenance-service
+    restart: unless-stopped
+    depends_on:
+      maintenance-mongodb:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      SERVER_PORT: 8084
+      MONGODB_URI: mongodb://${MONGO_ROOT_USERNAME}:${MONGO_ROOT_PASSWORD}@maintenance-mongodb:27017/${MONGO_DATABASE:-maintenance_db}?authSource=admin
+      KEYCLOAK_ISSUER: ${KEYCLOAK_ISSUER:-http://host.docker.internal:8081/realms/car-platform}
+      VEHICLE_CATALOGUE_SERVICE_URL: ${VEHICLE_CATALOGUE_SERVICE_URL:-http://host.docker.internal:8083}
+      MAINTENANCE_AUTH_MODE: ${MAINTENANCE_AUTH_MODE:-jwt}
+      MAINTENANCE_PROXY_SECRET: ${MAINTENANCE_PROXY_SECRET:-}
+      MAINTENANCE_EVENTS_ENABLED: ${MAINTENANCE_EVENTS_ENABLED:-false}
+      SPRING_RABBITMQ_HOST: ${SPRING_RABBITMQ_HOST:-host.docker.internal}
+      SPRING_RABBITMQ_PORT: ${SPRING_RABBITMQ_PORT:-5672}
+      SPRING_RABBITMQ_USERNAME: ${SPRING_RABBITMQ_USERNAME:-}
+      SPRING_RABBITMQ_PASSWORD: ${SPRING_RABBITMQ_PASSWORD:-}
+    ports:
+      - "127.0.0.1:8084:8084"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail --silent http://127.0.0.1:8084/actuator/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 45s
+      retries: 3
+
+volumes:
+  maintenance-mongodb-data:

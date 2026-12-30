@@ -24,7 +24,7 @@ export function LoginPage() {
       navigate(state.from, { replace: true });
       return;
     }
-    navigate(role === UserRole.ADMIN ? '/admin' : '/vehicles', { replace: true });
+    navigate(role === UserRole.ADMIN ? '/admin' : role === UserRole.TECHNICIEN ? '/maintenance' : '/vehicles', { replace: true });
   };
 
   useEffect(() => {

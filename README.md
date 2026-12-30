@@ -46,7 +46,7 @@ bmw-drivehub/
 
 1. **Presentation — Couche Présentation / IHM:** the Front Office serves clients; the Back Office provides administration.
 2. **Access — Couche d'Accès / Sécurité & Routage:** the API Gateway routes and orchestrates requests; Keycloak provides authentication and authorization.
-3. **Business — Couche Métier:** six independently deployed microservices own their respective domains and isolated PostgreSQL databases. The Fidelity, Offers & Campaigns service manages loyalty points, promotional offers, and campaigns using Rust, Axum, Tokio, SQLx, PostgreSQL, and RabbitMQ.
+3. **Business — Couche Métier:** independently deployed microservices own their respective domains and isolated databases. The Maintenance service uses MongoDB; the Fidelity, Offers & Campaigns service manages loyalty points, promotional offers, and campaigns using Rust, Axum, Tokio, SQLx, PostgreSQL, and RabbitMQ.
 4. **Infrastructure & Communication — Couche Infrastructure:** OpenFeign supports synchronous service-to-service calls, RabbitMQ supports asynchronous event-driven communication, Eureka provides service discovery, and Docker/Kubernetes provide container and cluster deployment.
 
 ## Architecture diagram
@@ -75,7 +75,7 @@ flowchart TB
         DBR[("db-reservation<br/>PostgreSQL")]
         DBE[("db-event<br/>PostgreSQL")]
         DBRC[("db-reclamation<br/>PostgreSQL")]
-        DBM[("db-maintenance<br/>PostgreSQL")]
+        DBM[("maintenance_db<br/>MongoDB")]
         FC --- DBF
         VS --- DBV
         RS --- DBR
@@ -102,24 +102,16 @@ flowchart TB
     GW --> ES
     GW --> RCS
     GW --> MS
-    FC <-->|"Feign calls"| OF
-    VS <-->|"Feign calls"| OF
-    RS <-->|"Feign calls"| OF
-    ES <-->|"Feign calls"| OF
-    RCS <-->|"Feign calls"| OF
-    MS <-->|"Feign calls"| OF
+    MS -->|"OpenFeign lookup by Eureka service ID"| OF
+    OF -->|"vehicle-catalogue-service"| VS
     FC <-->|"publish / consume"| MQ
     VS <-->|"publish / consume"| MQ
     RS <-->|"publish / consume"| MQ
     ES <-->|"publish / consume"| MQ
     RCS <-->|"publish / consume"| MQ
     MS <-->|"publish / consume"| MQ
-    FC -. "register / discover" .-> EU
-    VS -. "register / discover" .-> EU
-    RS -. "register / discover" .-> EU
-    ES -. "register / discover" .-> EU
-    RCS -. "register / discover" .-> EU
-    MS -. "register / discover" .-> EU
+    VS -. "register" .-> EU
+    MS -. "register / discover Vehicle" .-> EU
     DK --- GW
     DK --- FC
     DK --- MQ
@@ -135,6 +127,39 @@ flowchart TB
 | Reservation & Order Service (`reservation-order-service`) | Reservations and orders | `db-reservation` (PostgreSQL) |
 | Event Service (`event-service`) | Event management | `db-event` (PostgreSQL) |
 | Reclamation Service (`reclamation-service`) | Claims and complaints management | `db-reclamation` (PostgreSQL) |
-| Maintenance Service (`maintenance-service`) | Maintenance tracking and scheduling | `db-maintenance` (PostgreSQL) |
+| Maintenance Service (`maintenance-service`) | Maintenance tracking and scheduling | `maintenance_db` (MongoDB) |
 
 Each service owns its database; services share data through APIs and versioned event contracts rather than accessing one another's databases. See [the architecture overview](docs/architecture.md) and [local setup guide](docs/local-setup.md).
+
+## Eureka, Vehicle JWT authorization, and service calls
+
+The Vehicle and Maintenance services register with Eureka as `vehicle-catalogue-service` and `maintenance-service`. The Maintenance service uses an OpenFeign client addressed by the Vehicle service name; it validates vehicle IDs against the catalogue before creating or changing a maintenance request. Vehicle-not-found responses become `404`, an unavailable catalogue becomes `503`, and other upstream rejections become `502`. Feign connection/read timeouts are 1/2 seconds. The Vehicle catalogue's `GET` endpoints and vehicle/model comparison endpoints remain public; other `/api/v1/**` operations require an `ADMIN` Keycloak realm role.
+
+Use Java 21 and the Vehicle service Maven Wrapper from the repository root to run the standalone Maven projects:
+
+```powershell
+# Start Keycloak and import infra/keycloak/realm/car-platform-realm.json.
+Set-Location infra\keycloak
+Copy-Item .env.example .env # Set local passwords in .env before starting.
+docker compose up -d
+
+# In separate terminals, from the repository root:
+.\services\vehicle-service\mvnw.cmd -f infra\eureka-server\pom.xml spring-boot:run
+.\services\vehicle-service\mvnw.cmd -f services\vehicle-service\pom.xml spring-boot:run
+.\services\vehicle-service\mvnw.cmd -f services\maintenance-service\pom.xml spring-boot:run
+```
+
+The Vehicle service also needs its configured PostgreSQL database; Maintenance needs MongoDB. The Eureka dashboard is at `http://localhost:8761`. Once Keycloak is running, create test users in the `car-platform` realm and assign `CUSTOMER`, `ADMIN`, or `TECHNICIEN` as appropriate. If the realm already existed in the Keycloak data volume, importing this JSON does not update it; apply the client/role/audience changes in the admin console or re-import it in a disposable local realm.
+
+To demonstrate the Vehicle service's authorization, copy a signed access token from a logged-in SPA request's `Authorization` header into PowerShell. The SPA's access token includes the Vehicle service audience. Requests without a token must return `401`; a token containing only the `CUSTOMER` role must return `403` for this protected mutation:
+
+```powershell
+$vehicleId = "00000000-0000-0000-0000-000000000000"
+curl.exe -i -X DELETE "http://localhost:8083/api/v1/vehicles/$vehicleId"
+
+$env:CUSTOMER_TOKEN = "<paste signed CUSTOMER access token>"
+curl.exe -i -X DELETE "http://localhost:8083/api/v1/vehicles/$vehicleId" `
+  -H "Authorization: Bearer $env:CUSTOMER_TOKEN"
+```
+
+The realm export is `infra/keycloak/realm/car-platform-realm.json`. It defines the `car-platform-spa`, `car-platform-gateway`, `car-platform-vehicle-service`, and `car-platform-maintenance-service` clients, and the `CUSTOMER`, `ADMIN`, and `TECHNICIEN` realm roles. Run the Vehicle JWT/role tests with `.\services\vehicle-service\mvnw.cmd -f services\vehicle-service\pom.xml "-Dtest=VehicleSecurityTest,VehicleJwtRolesConverterTest" test`; run Maintenance's Feign error-mapping tests with `.\services\vehicle-service\mvnw.cmd -f services\maintenance-service\pom.xml -Dtest=VehicleCatalogueLookupServiceTest test`.

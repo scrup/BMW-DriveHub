@@ -11,6 +11,6 @@ public record KeycloakUserInput(
         @Size(max = 100) String lastName,
         @Email @Size(max = 255) String email,
         boolean enabled,
-        @NotBlank @Pattern(regexp = "ADMIN|CUSTOMER") String role,
+        @NotBlank @Pattern(regexp = "ADMIN|CUSTOMER|TECHNICIEN") String role,
         @Size(max = 128) String password) {
 }

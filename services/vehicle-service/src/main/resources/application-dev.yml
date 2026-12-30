@@ -16,4 +16,11 @@ spring:
         default_schema: catalogue
 
 server:
-  address: 127.0.0.1
+  address: ${SERVER_ADDRESS:0.0.0.0}
+
+# Local development uses the host loopback address for service discovery.
+eureka:
+  instance:
+    prefer-ip-address: true
+    ip-address: ${EUREKA_INSTANCE_IP:127.0.0.1}
+    hostname: ${EUREKA_INSTANCE_HOSTNAME:localhost}

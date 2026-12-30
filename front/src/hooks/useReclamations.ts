@@ -11,10 +11,12 @@ export const RECLAMATION_QUERY_KEYS = {
   list: (params: ReclamationFilterParams) => ['reclamations', 'list', params] as const,
 };
 
-export function useReclamations(params: ReclamationFilterParams = {}) {
+export function useReclamations(params: ReclamationFilterParams = {}, enabled = true) {
   return useQuery({
     queryKey: RECLAMATION_QUERY_KEYS.list(params),
     queryFn: () => reclamationService.list(params),
+    enabled,
+    retry: false,
   });
 }
 
